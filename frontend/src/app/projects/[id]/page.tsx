@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Layers,
   Loader2,
@@ -21,6 +22,7 @@ import { BomTableEditor } from "@/components/BomTableEditor";
 import { CommercialSummary } from "@/components/CommercialSummary";
 import { CoPilotSidebar } from "@/components/CoPilotSidebar";
 import { PfdVisualizer } from "@/components/PfdVisualizer";
+import { RagAssistantPanel } from "@/components/RagAssistantPanel";
 
 export default function ProjectWorkspacePage() {
   const params = useParams();
@@ -28,7 +30,7 @@ export default function ProjectWorkspacePage() {
   const [project, setProject] = useState<Project | null>(null);
   const [categories, setCategories] = useState<CategoryBlock[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [tab, setTab] = useState<"bom" | "pfd" | "proposal" | "audit">("bom");
+  const [tab, setTab] = useState<"bom" | "pfd" | "proposal" | "audit" | "rag">("bom");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
@@ -219,6 +221,16 @@ export default function ProjectWorkspacePage() {
                   ? ` (${project.consistency_report.critical_count})`
                   : ""}
               </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "rag"}
+              onClick={() => setTab("rag")}
+              className="eval-tab"
+            >
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Referensi FilmTec™ (RAG)</span>
             </button>
           </div>
         </div>
@@ -509,6 +521,8 @@ export default function ProjectWorkspacePage() {
                 </div>
               </section>
             )}
+
+            {tab === "rag" && <RagAssistantPanel project={project} />}
           </div>
 
           <div className="min-w-0">

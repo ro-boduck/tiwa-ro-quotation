@@ -7,6 +7,10 @@ import {
   MarketplaceSearchResponse,
   MasterItem,
   Project,
+  RagDocumentMeta,
+  RagQueryResponse,
+  RagSourceChunk,
+  RagStatsResponse,
   SettingsData,
 } from "./types";
 
@@ -170,4 +174,38 @@ export const api = {
   getSettings: () => req<SettingsData>("/api/settings"),
   updateSettings: (payload: Record<string, unknown>) =>
     req<SettingsData>("/api/settings", { method: "PUT", body: JSON.stringify(payload) }),
+  ragStats: () => req<RagStatsResponse>("/api/knowledge/stats"),
+  ragSearch: (query: string, topK = 5, docId?: string) => {
+    const sp = new URLSearchParams({ q: query, top_k: String(topK) });
+    if (docId) sp.set("doc_id", docId);
+    return req<RagSourceChunk[]>(`/api/knowledge/search?${sp.toString()}`);
+  },
+  ragQuery: (payload: { query: string; project_id?: number; doc_id?: string; top_k?: number }) =>
+    req<RagQueryResponse>("/api/knowledge/query", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  ragUpload: async (file: File, docTitle?: string, formNo?: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (docTitle) fd.append("doc_title", docTitle);
+    if (formNo) fd.append("form_no", formNo);
+    const token = getAuthToken();
+    const res = await fetch("/api/knowledge/upload", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const j = await res.json();
+        msg = j.detail || msg;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as RagDocumentMeta;
+  },
 };

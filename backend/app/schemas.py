@@ -390,3 +390,48 @@ class AuditLogOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class RagDocumentMeta(BaseModel):
+    doc_id: str
+    doc_title: str
+    form_no: str
+    revision: str = ""
+    total_pages: int = 0
+    chunk_count: int = 0
+
+
+class RagSourceChunk(BaseModel):
+    id: str
+    doc_id: str
+    doc_title: str
+    form_no: str
+    revision: str = ""
+    page_num: int
+    chapter: str = ""
+    section: str = ""
+    score: float = 0.0
+    excerpt: str = ""
+    content: str = ""
+
+
+class RagStatsResponse(BaseModel):
+    total_documents: int
+    total_chunks: int
+    documents: list[RagDocumentMeta] = Field(default_factory=list)
+
+
+class RagQueryRequest(BaseModel):
+    query: str
+    project_id: int | None = None
+    doc_id: str | None = None
+    top_k: int = 5
+
+
+class RagQueryResponse(BaseModel):
+    query: str
+    mode: str
+    answer: str
+    key_takeaways: list[str] = Field(default_factory=list)
+    sources: list[RagSourceChunk] = Field(default_factory=list)
+    total_indexed_chunks: int = 0

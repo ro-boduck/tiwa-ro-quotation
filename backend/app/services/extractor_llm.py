@@ -391,11 +391,34 @@ async def generate_technical_narrative(project_context: dict[str, Any]) -> dict[
             safe_context.pop(pii_key, None)
 
     if settings.gemini_api_key or settings.openai_api_key:
+        rag_block = ""
+        try:
+            from app.services.rag_knowledge import retrieve_project_engineering_refs
+
+            refs = retrieve_project_engineering_refs(
+                {"tds_ppm": project_context.get("raw_tds_ppm")},
+                {"system_type": project_context.get("system_type", "BWRO")},
+                project_context.get("active_modules") or {},
+                top_k=2,
+            )
+            if refs:
+                rag_block = (
+                    "\n<filmtec_manual_references>\n"
+                    + "\n".join(
+                        f"- [Form {r['form_no']}, {r['section']}, Hal. {r['page_num']}]: {r['excerpt']}"
+                        for r in refs
+                    )
+                    + "\n</filmtec_manual_references>\n"
+                )
+        except Exception:
+            rag_block = ""
+
         prompt = (
             "Anda adalah Proposal Engineer RO di PT Tirtamakmur Wisesa Abadi (TiWA). "
             "Buat narasi teknis singkat (Bahasa Inggris profesional + istilah teknis) berdasarkan fakta JSON di dalam tag <trusted_engineering_facts>. "
-            "DILARANG keras menulis angka harga, kapasitas, atau parameter di luar data JSON yang diberikan.\n"
-            f"<trusted_engineering_facts>\n{json.dumps(safe_context, ensure_ascii=False)}\n</trusted_engineering_facts>\n"
+            "Anda boleh mengacu pedoman DuPont FilmTec di <filmtec_manual_references>, tetapi DILARANG keras menulis angka harga atau kapasitas di luar data JSON yang diberikan.\n"
+            f"<trusted_engineering_facts>\n{json.dumps(safe_context, ensure_ascii=False)}\n</trusted_engineering_facts>"
+            f"{rag_block}\n"
             'Kembalikan JSON: {"advantages_summary": "...", "treatment_justification": "..."}'
         )
         res = await call_llm_json(prompt)

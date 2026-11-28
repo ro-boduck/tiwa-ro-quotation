@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
+  BookOpen,
   FilePlus2,
   Folder,
   KeyRound,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Daftar Proyek", icon: Folder },
   { href: "/projects/new", label: "Buat Penawaran", icon: FilePlus2 },
   { href: "/catalog", label: "Katalog Komponen", icon: Package },
+  { href: "/knowledge", label: "Manual FilmTec™ (RAG)", icon: BookOpen },
   { href: "/settings", label: "API & Konfigurasi", icon: Settings },
 ];
 

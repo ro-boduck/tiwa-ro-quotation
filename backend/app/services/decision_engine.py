@@ -272,6 +272,15 @@ def evaluate_process_rules(
     }
     decision_scores = call_gemini_decision_sync(decision_input, decision_questions)
 
+    try:
+        from app.services.rag_knowledge import retrieve_project_engineering_refs
+
+        rag_references = retrieve_project_engineering_refs(
+            lab_params, projection_params, modules, top_k=4
+        )
+    except Exception:
+        rag_references = []
+
     return {
         "active_modules": modules,
         "wetted_material": wetted_material,
@@ -289,6 +298,7 @@ def evaluate_process_rules(
         },
         "decision_model_used": "gemini-decision-1" if decision_scores else "deterministic-only",
         "decision_model_scores": decision_scores or {},
+        "rag_references": rag_references,
     }
 
 

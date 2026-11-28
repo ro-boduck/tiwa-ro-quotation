@@ -10,7 +10,7 @@ from app.auth import ensure_default_users
 from app.config import ASSETS_MEDIA_DIR
 from app.database import SessionLocal, init_db
 from app.models import MasterItem
-from app.routers import auth, catalog, exports, pricing, projects, settings
+from app.routers import auth, catalog, exports, knowledge, pricing, projects, settings
 from app.services.catalog_seeder import seed_all_tiwa_data
 
 
@@ -48,6 +48,7 @@ app.include_router(projects.router)
 app.include_router(pricing.router)
 app.include_router(exports.router)
 app.include_router(settings.router)
+app.include_router(knowledge.router)
 
 
 @app.get("/api/health")

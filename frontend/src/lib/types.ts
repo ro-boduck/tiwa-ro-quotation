@@ -210,3 +210,41 @@ export interface SettingsData {
   price_max_age_days: number;
   allow_external_llm_client_pii: boolean;
 }
+
+export interface RagDocumentMeta {
+  doc_id: string;
+  doc_title: string;
+  form_no: string;
+  revision: string;
+  total_pages: number;
+  chunk_count: number;
+}
+
+export interface RagSourceChunk {
+  id: string;
+  doc_id: string;
+  doc_title: string;
+  form_no: string;
+  revision: string;
+  page_num: number;
+  chapter: string;
+  section: string;
+  score: number;
+  excerpt: string;
+  content: string;
+}
+
+export interface RagStatsResponse {
+  total_documents: number;
+  total_chunks: number;
+  documents: RagDocumentMeta[];
+}
+
+export interface RagQueryResponse {
+  query: string;
+  mode: "LLM_RAG" | "EXTRACTIVE_RAG" | string;
+  answer: string;
+  key_takeaways: string[];
+  sources: RagSourceChunk[];
+  total_indexed_chunks: number;
+}
