@@ -1514,7 +1514,11 @@ export default function NewProjectPage() {
                     </li>
                   )}
                   {rulePreview?.engineering_warnings
-                    ?.filter((w) => !w.toLowerCase().includes("belum terisi"))
+                    ?.filter(
+                      (w) =>
+                        !w.toLowerCase().includes("belum terisi") &&
+                        !w.toLowerCase().includes("kecepatan filtrasi")
+                    )
                     .slice(0, 2)
                     .map((w, idx) => (
                       <li key={idx}>{w}</li>

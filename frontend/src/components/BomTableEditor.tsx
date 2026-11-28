@@ -263,18 +263,18 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                       </button>
                     </div>
                   ) : (
-                    <table className="w-full text-[12.5px] text-left">
+                    <table className="w-full text-[12px] text-left">
                       <thead>
                         <tr className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0] font-medium">
-                          <th className="py-2.5 px-3 w-10">Aktif</th>
-                          <th className="py-2.5 px-3 min-w-[170px]">Nama Komponen / Jasa</th>
-                          <th className="py-2.5 px-2 w-16 text-right">Qty</th>
-                          <th className="py-2.5 px-2 w-12">Unit</th>
-                          <th className="py-2.5 px-2 w-28 text-right">Harga Satuan</th>
-                          <th className="py-2.5 px-2 w-20 text-right">Ongkir</th>
-                          <th className="py-2.5 px-2.5 w-28 text-right whitespace-nowrap">Total</th>
-                          <th className="py-2.5 px-2 w-24">Sumber</th>
-                          <th className="py-2.5 px-3 w-24 text-right">Aksi</th>
+                          <th className="py-2.5 px-2.5 w-8">Aktif</th>
+                          <th className="py-2.5 px-2 min-w-[130px]">Nama Komponen / Jasa</th>
+                          <th className="py-2.5 px-1.5 w-14 text-right">Qty</th>
+                          <th className="py-2.5 px-1.5 w-10">Unit</th>
+                          <th className="py-2.5 px-1.5 w-24 text-right">Harga</th>
+                          <th className="py-2.5 px-1.5 w-16 text-right">Ongkir</th>
+                          <th className="py-2.5 px-2 w-24 text-right whitespace-nowrap">Total</th>
+                          <th className="py-2.5 px-1.5 w-20">Sumber</th>
+                          <th className="py-2.5 px-2.5 w-20 text-right">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E2E8F0]">
@@ -299,7 +299,7 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                                   : "hover:bg-[#F8FAFC]"
                               }`}
                             >
-                              <td className="py-2 px-3">
+                              <td className="py-2 px-2.5">
                                 <input
                                   type="checkbox"
                                   aria-label={`Aktifkan ${it.item_name}`}
@@ -309,20 +309,20 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                                   className="w-4 h-4 accent-[#3B3E95]"
                                 />
                               </td>
-                              <td className="py-2 px-3">
-                                <div className="font-medium text-[#0F172A]">{it.item_name}</div>
+                              <td className="py-2 px-2">
+                                <div className="font-medium text-[#0F172A] leading-snug">{it.item_name}</div>
                                 {(it.specs_note || it.formula_note) && (
-                                  <div className="text-[11.5px] text-[#64748B] mt-0.5">
+                                  <div className="text-[11px] text-[#64748B] mt-0.5">
                                     {it.specs_note}{" "}
                                     {it.formula_note && (
-                                      <code className="mono-num text-[#3B3E95] bg-[#EEF2FF] px-1.5 py-0.5 rounded-[4px]">
+                                      <code className="mono-num text-[#3B3E95] bg-[#EEF2FF] px-1 py-0.5 rounded-[4px]">
                                         {it.formula_note}
                                       </code>
                                     )}
                                   </div>
                                 )}
                               </td>
-                              <td className="py-2 px-2 text-right">
+                              <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
                                   aria-label={`Kuantitas ${it.item_name}`}
@@ -331,11 +331,11 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                                     const v = Number(e.target.value || 0);
                                     if (v !== it.qty) handleFieldSave(it, { qty: v });
                                   }}
-                                  className="w-14 text-right px-2 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
+                                  className="w-12 text-right px-1.5 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
                                 />
                               </td>
-                              <td className="py-2 px-2 text-[#475569] whitespace-nowrap">{it.unit}</td>
-                              <td className="py-2 px-2 text-right">
+                              <td className="py-2 px-1.5 text-[#475569] whitespace-nowrap">{it.unit}</td>
+                              <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
                                   aria-label={`Harga satuan ${it.item_name}`}
@@ -344,14 +344,14 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                                     const v = Number(e.target.value || 0);
                                     if (v !== it.unit_cost) handleFieldSave(it, { unit_cost: v });
                                   }}
-                                  className={`w-24 text-right px-2 h-8 border rounded-[6px] bg-white tabular-nums ${
+                                  className={`w-[84px] text-right px-1.5 h-8 border rounded-[6px] bg-white tabular-nums ${
                                     isZero
                                       ? "border-[#FCA5A5] text-[#B91C1C] font-semibold"
                                       : "border-[#E2E8F0] hover:border-[#CBD5E1] text-[#0F172A]"
                                   }`}
                                 />
                               </td>
-                              <td className="py-2 px-2 text-right">
+                              <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
                                   aria-label={`Ongkir ${it.item_name}`}
@@ -360,41 +360,42 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                                     const v = Number(e.target.value || 0);
                                     if (v !== it.shipping_cost) handleFieldSave(it, { shipping_cost: v });
                                   }}
-                                  className="w-[70px] text-right px-2 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
+                                  className="w-[58px] text-right px-1.5 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
                                 />
                               </td>
-                              <td className="py-2 px-2.5 text-right font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
+                              <td className="py-2 px-2 text-right font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
                                 {isRowSaving ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin inline text-[#3B3E95]" aria-hidden="true" />
                                 ) : (
                                   formatRp(it.line_total)
                                 )}
                               </td>
-                              <td className="py-2 px-2">
+                              <td className="py-2 px-1.5">
                                 <span
-                                  className={`status-pill text-[11px] py-1 px-2 whitespace-nowrap ${
+                                  className={`status-pill text-[10.5px] py-1 px-2 whitespace-nowrap ${
                                     STATUS_STYLE[it.price_status] || "is-idle"
                                   }`}
                                 >
                                   {it.price_status}
                                 </span>
                               </td>
-                              <td className="py-2 px-3 text-right whitespace-nowrap">
+                              <td className="py-2 px-2.5 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
                                     onClick={() => setMarketTarget(it)}
-                                    className="px-2.5 h-8 bg-white text-[#3B3E95] border border-[#E2E8F0] hover:border-[#3B3E95] hover:bg-[#EEF2FF] rounded-[6px] inline-flex items-center gap-1 font-medium transition-colors"
+                                    aria-label={`Cari harga ${it.item_name}`}
+                                    className="w-7 h-7 bg-white text-[#3B3E95] border border-[#E2E8F0] hover:border-[#3B3E95] hover:bg-[#EEF2FF] rounded-[6px] inline-flex items-center justify-center transition-colors"
                                     title="Cari harga Tokopedia atau B2B"
                                   >
                                     <Search className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>Cari</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleDelete(it)}
                                     aria-label={`Hapus ${it.item_name}`}
-                                    className="w-8 h-8 inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[6px]"
+                                    className="w-7 h-7 inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[6px]"
+                                    title="Hapus baris"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                                   </button>

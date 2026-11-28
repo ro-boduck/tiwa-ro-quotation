@@ -120,7 +120,7 @@ export default function ProjectWorkspacePage() {
       <WorkspaceTopbar
         title={project.client_name}
         leftExtra={
-          <div className="hidden sm:inline-flex items-center gap-2">
+          <div className="inline-flex items-center gap-2 shrink-0">
             <Link
               href="/"
               className="w-9 h-9 rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] inline-flex items-center justify-center shrink-0"
@@ -129,89 +129,39 @@ export default function ProjectWorkspacePage() {
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </Link>
-            <span className="mono-num text-[12px] font-medium px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] text-[#3B3E95]">
+            <span className="hidden sm:inline-block mono-num text-[12px] font-medium px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] text-[#3B3E95] whitespace-nowrap">
               {project.proposal_no}
             </span>
           </div>
         }
         right={
-          <div className="flex items-center gap-2.5">
-            <div className="hidden md:inline-flex eval-tabs" role="tablist" aria-label="Tampilan Workspace Proyek">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "bom"}
-                onClick={() => setTab("bom")}
-                className="eval-tab"
-              >
-                <Layers className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>BoM 16 Kategori</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "pfd"}
-                onClick={() => setTab("pfd")}
-                className="eval-tab"
-              >
-                <Workflow className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>Diagram PFD</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "proposal"}
-                onClick={() => setTab("proposal")}
-                className="eval-tab"
-              >
-                <ScrollText className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>Preview Proposal</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "audit"}
-                onClick={() => setTab("audit")}
-                className="eval-tab"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>
-                  Audit &amp; Risiko
-                  {project.consistency_report && project.consistency_report.critical_count > 0
-                    ? ` (${project.consistency_report.critical_count})`
-                    : ""}
-                </span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={regenerating}
-              onClick={async () => {
-                setRegenerating(true);
-                try {
-                  const updated = await api.regenerateBom(project.id);
-                  handleProjectUpdated(updated, "BoM dirakit ulang sesuai aturan Decision Engine");
-                } finally {
-                  setRegenerating(false);
-                }
-              }}
-              className="tiwa-secondary-btn min-h-[38px]"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${regenerating ? "animate-spin" : ""}`}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">Rakit Ulang BoM</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={regenerating}
+            onClick={async () => {
+              setRegenerating(true);
+              try {
+                const updated = await api.regenerateBom(project.id);
+                handleProjectUpdated(updated, "BoM dirakit ulang sesuai aturan Decision Engine");
+              } finally {
+                setRegenerating(false);
+              }
+            }}
+            className="tiwa-secondary-btn min-h-[38px]"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${regenerating ? "animate-spin" : ""}`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span>Rakit Ulang BoM</span>
+          </button>
         }
       />
 
       <div className="max-w-[1320px] mx-auto px-5 md:px-8 pt-6 pb-12 space-y-5">
-        {/* Mobile Tab Bar & Meta Strip */}
-        <div className="bg-white border border-[#E2E8F0] rounded-[12px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Project Spec Strip & Workspace Tabs */}
+        <div className="bg-white border border-[#E2E8F0] rounded-[12px] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] text-[#475569] tabular-nums flex flex-wrap items-center gap-2">
             <span className="font-semibold text-[#0F172A]">
               {project.system_type} {project.capacity_m3_day} m³/hari
@@ -224,18 +174,51 @@ export default function ProjectWorkspacePage() {
             <span>{project.project_date}</span>
           </div>
 
-          <div className="md:hidden eval-tabs" role="tablist" aria-label="Tampilan Workspace Seluler">
-            <button type="button" role="tab" aria-selected={tab === "bom"} onClick={() => setTab("bom")} className="eval-tab">
-              BoM
+          <div className="eval-tabs" role="tablist" aria-label="Tampilan Workspace Proyek">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "bom"}
+              onClick={() => setTab("bom")}
+              className="eval-tab"
+            >
+              <Layers className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>BoM 16 Kategori</span>
             </button>
-            <button type="button" role="tab" aria-selected={tab === "pfd"} onClick={() => setTab("pfd")} className="eval-tab">
-              PFD
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "pfd"}
+              onClick={() => setTab("pfd")}
+              className="eval-tab"
+            >
+              <Workflow className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Diagram PFD</span>
             </button>
-            <button type="button" role="tab" aria-selected={tab === "proposal"} onClick={() => setTab("proposal")} className="eval-tab">
-              Proposal
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "proposal"}
+              onClick={() => setTab("proposal")}
+              className="eval-tab"
+            >
+              <ScrollText className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Preview Proposal</span>
             </button>
-            <button type="button" role="tab" aria-selected={tab === "audit"} onClick={() => setTab("audit")} className="eval-tab">
-              Audit
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "audit"}
+              onClick={() => setTab("audit")}
+              className="eval-tab"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                Audit &amp; Risiko
+                {project.consistency_report && project.consistency_report.critical_count > 0
+                  ? ` (${project.consistency_report.critical_count})`
+                  : ""}
+              </span>
             </button>
           </div>
         </div>
