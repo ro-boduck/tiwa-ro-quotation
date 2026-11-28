@@ -3,12 +3,35 @@
 @tailwind utilities;
 
 :root {
-  --color-brand: #393691;
-  --color-stage: #151438;
-  --color-tile: #23215c;
-  --color-white: #ffffff;
-  --color-tint: #d7d6fa;
-  --color-surface: #ededfc;
+  --brand-primary: #3B3E95;
+  --brand-primary-hover: #2B2E73;
+  --brand-primary-soft: #EEF2FF;
+  --brand-secondary: #4F6BED;
+  --brand-accent: #F59E0B;
+
+  --surface-canvas: #F4F6FA;
+  --surface-card: #FFFFFF;
+  --surface-subtle: #F1F5F9;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #94A3B8;
+  --text-muted-readable: #64748B;
+
+  --border-default: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --status-draft-bg: #EEF2FF;
+  --status-draft-text: #3B3E95;
+  --status-pending-bg: #FEF3C7;
+  --status-pending-text: #B45309;
+  --status-approved-bg: #DCFCE7;
+  --status-approved-text: #15803D;
+  --status-rejected-bg: #FEE2E2;
+  --status-rejected-text: #B91C1C;
+
+  --header-h: 64px;
+  --sidebar-w: 224px;
 }
 
 @layer base {
@@ -17,8 +40,10 @@
   }
 
   body {
-    background-color: #ffffff;
-    color: #151438;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
     overflow-x: clip;
   }
 
@@ -49,10 +74,18 @@
     cursor: not-allowed;
   }
 
-  :focus-visible {
-    outline: 2px solid #393691;
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--brand-secondary);
     outline-offset: 2px;
-    box-shadow: 0 0 0 4px #d7d6fa;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-color: var(--brand-secondary);
+    box-shadow: 0 0 0 3px var(--brand-primary-soft);
   }
 
   input[type="number"],
@@ -61,132 +94,221 @@
   }
 }
 
-/* WCAG 1.4.11 non-text border contrast (5.75:1 on #ffffff) */
-input.border-slate-300,
-select.border-slate-300,
-textarea.border-slate-300,
-button.border-slate-300,
-a.border-slate-300,
-input.border-tiwa-border,
-select.border-tiwa-border,
-textarea.border-tiwa-border {
-  border-color: #626099;
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Display recipes */
-.yuga-ribbon {
-  font-weight: 800;
-  font-size: clamp(64px, 11vw, 160px);
-  line-height: 0.82;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+.mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.yuga-statement {
-  font-weight: 800;
-  font-size: clamp(36px, 6.8vw, 102px);
-  line-height: 0.82;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+/* Guide Card & Section Primitives */
+.tiwa-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  padding: 24px;
 }
 
-.yuga-statement-inner {
-  font-weight: 800;
-  font-size: clamp(30px, 4.4vw, 64px);
-  line-height: 0.86;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+.tiwa-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-default);
 }
 
-.yuga-manifesto {
-  font-weight: 800;
-  font-size: clamp(24px, 3.6vw, 52px);
-  line-height: 0.9;
-  letter-spacing: -0.02em;
+.tiwa-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-/* TiWA 51px pill buttons (90px radius, invert #393691 <-> #ffffff on hover) */
-.yuga-pill {
+/* Status Pills */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.status-pill.is-idle {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.status-pill.is-draft {
+  background: var(--status-draft-bg);
+  color: var(--status-draft-text);
+}
+
+.status-pill.is-pending {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-text);
+}
+
+.status-pill.is-approved {
+  background: var(--status-approved-bg);
+  color: var(--status-approved-text);
+}
+
+.status-pill.is-rejected {
+  background: var(--status-rejected-bg);
+  color: var(--status-rejected-text);
+}
+
+/* Form Controls */
+.tiwa-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease;
+}
+
+.tiwa-input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.tiwa-input.is-missing {
+  border-color: var(--brand-accent);
+  background: #FFFDF7;
+}
+
+/* Primary & Secondary Guide Buttons */
+.tiwa-primary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 51px;
-  padding: 0 22px;
-  border-radius: 90px;
-  border: 2px solid #393691;
-  background-color: #393691;
-  color: #ffffff;
-  font-size: 16px;
-  font-weight: 400;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background-color: var(--brand-primary);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 500;
   line-height: 1;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition: background-color 150ms ease;
 }
 
-.yuga-pill:hover:not(:disabled) {
-  background-color: #ffffff;
-  color: #393691;
+.tiwa-primary-btn:hover:not(:disabled) {
+  background-color: var(--brand-primary-hover);
 }
 
-.yuga-pill-inverse {
+.tiwa-primary-btn:disabled {
+  opacity: 0.5;
+}
+
+.tiwa-secondary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 51px;
-  padding: 0 22px;
-  border-radius: 90px;
-  border: 2px solid #ffffff;
-  background-color: #ffffff;
-  color: #393691;
-  font-size: 16px;
-  font-weight: 400;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.yuga-pill-inverse:hover:not(:disabled) {
-  background-color: #393691;
-  color: #ffffff;
+.tiwa-secondary-btn:hover:not(:disabled) {
+  background-color: var(--surface-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
-.yuga-pill-outline {
+.tiwa-secondary-btn:disabled {
+  opacity: 0.45;
+}
+
+/* Segmented Tabs (Eval & Section Switcher) */
+.eval-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  background: var(--surface-subtle);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.eval-tab {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 51px;
-  padding: 0 22px;
-  border-radius: 90px;
-  border: 2px solid #393691;
-  background-color: #ffffff;
-  color: #393691;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1;
-  transition: background-color 180ms ease, color 180ms ease;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.yuga-pill-outline:hover:not(:disabled) {
-  background-color: #393691;
-  color: #ffffff;
+.eval-tab:hover:not([aria-selected="true"]) {
+  color: var(--text-primary);
 }
 
-.yuga-link-fade {
-  transition: opacity 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+.eval-tab[aria-selected="true"] {
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-.yuga-link-fade:hover {
-  opacity: 0.65;
+/* Gauge */
+.gauge-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  margin-top: 6px;
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-secondary);
+  transition: width 150ms ease;
+}
+
+.gauge-fill.is-over {
+  background: var(--brand-accent);
+}
+
+.gauge-limit-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 2px;
+  background: var(--text-primary);
 }
 
 @keyframes flashConfirm {
   0% {
-    background-color: #d7d6fa;
+    background-color: #EEF2FF;
   }
   100% {
     background-color: transparent;
@@ -196,5 +318,11 @@ textarea.border-tiwa-border {
 @media (prefers-reduced-motion: no-preference) {
   .animate-flash-confirm {
     animation: flashConfirm 650ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
   }
 }

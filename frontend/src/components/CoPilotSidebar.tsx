@@ -64,25 +64,25 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
   };
 
   return (
-    <section className="border-t-2 border-tiwa-brand pt-5 space-y-3">
+    <section className="tiwa-card space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-bold text-sm text-tiwa-stage">Modifikasi Cepat BoM</h3>
+        <h3 className="tiwa-card-title">Modifikasi Cepat BoM</h3>
         {loading && (
-          <span className="text-xs text-tiwa-brand font-bold inline-flex items-center gap-1.5">
+          <span className="text-xs text-[#3B3E95] font-medium inline-flex items-center gap-1.5">
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             <span>Memproses...</span>
           </span>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {PRESETS.map((p) => (
           <button
             type="button"
             key={p}
             onClick={() => previewInstruction(p)}
             disabled={loading}
-            className="text-xs px-3.5 min-h-10 bg-white hover:bg-tiwa-brand text-tiwa-brand hover:text-white border border-tiwa-brand rounded-[90px] font-normal transition-colors disabled:opacity-50"
+            className="text-[12px] px-3 py-1.5 rounded-full bg-[#F1F5F9] text-[#475569] hover:bg-[#EEF2FF] hover:text-[#3B3E95] font-medium transition-colors disabled:opacity-50"
           >
             {p}
           </button>
@@ -105,13 +105,13 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Contoh: Ganti HPP ke SS316"
-          className="flex-1 px-3.5 min-h-11 border border-slate-300 rounded-lg text-xs text-tiwa-stage bg-white"
+          className="tiwa-input flex-1"
         />
         <button
           type="submit"
           disabled={loading || !input.trim()}
           aria-label="Preview perubahan Co-Pilot"
-          className="px-5 min-h-11 bg-tiwa-brand hover:bg-white text-white hover:text-tiwa-brand border-2 border-tiwa-brand rounded-[90px] text-sm font-normal inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40"
+          className="tiwa-primary-btn min-h-[40px] shrink-0"
         >
           {loading ? (
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -123,16 +123,19 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
       </form>
 
       {pendingCmd && pendingDiff.length > 0 && (
-        <div className="p-4 border-2 border-tiwa-brand bg-tiwa-surface space-y-2.5 text-xs">
-          <div className="font-bold text-tiwa-brand">
+        <div className="p-4 rounded-[8px] border border-[#CBD5E1] bg-[#EEF2FF]/60 space-y-2.5 text-[13px]">
+          <div className="font-semibold text-[#3B3E95]">
             Konfirmasi Perubahan BoM ({pendingDiff.length} item)
           </div>
-          <ul className="space-y-1 text-tiwa-stage">
+          <ul className="space-y-1 text-[#0F172A]">
             {pendingDiff.map((d, idx) => (
-              <li key={idx} className="flex flex-wrap items-center justify-between gap-2 border-b border-tiwa-border/60 pb-1">
-                <span className="font-semibold">{d.item_name}</span>
-                <span className="font-mono text-[11px] tabular-nums">
-                  {d.old_value} ke <strong>{d.new_value}</strong>
+              <li
+                key={idx}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-1.5"
+              >
+                <span className="font-medium">{d.item_name}</span>
+                <span className="mono-num text-[12px] text-[#475569]">
+                  {d.old_value} -&gt; <strong className="text-[#0F172A]">{d.new_value}</strong>
                 </span>
               </li>
             ))}
@@ -144,7 +147,7 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
                 setPendingCmd(null);
                 setPendingDiff([]);
               }}
-              className="px-3.5 min-h-9 bg-white border border-slate-400 text-tiwa-stage rounded-[90px] inline-flex items-center gap-1"
+              className="tiwa-secondary-btn min-h-[36px]"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Batal</span>
@@ -153,7 +156,7 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
               type="button"
               onClick={confirmApply}
               disabled={loading}
-              className="px-4 min-h-9 bg-tiwa-brand text-white border border-tiwa-brand rounded-[90px] font-bold inline-flex items-center gap-1"
+              className="tiwa-primary-btn min-h-[36px]"
             >
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Terapkan ke BoM</span>
@@ -165,7 +168,7 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
       {lastFeedback && !pendingCmd && (
         <div
           role="status"
-          className="p-3 border border-tiwa-brand bg-tiwa-surface text-xs text-tiwa-stage font-medium animate-flash-confirm"
+          className="p-3 rounded-[8px] bg-[#F1F5F9] text-[12.5px] text-[#0F172A] font-medium"
         >
           {lastFeedback}
         </div>

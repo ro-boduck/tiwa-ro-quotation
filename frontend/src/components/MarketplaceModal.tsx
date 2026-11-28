@@ -83,27 +83,27 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="marketplace-modal-title"
-      className="fixed inset-0 bg-tiwa-stage/80 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[#0F172A]/40 z-[70] flex items-center justify-center p-5"
     >
-      <div className="bg-white border-2 border-tiwa-brand rounded-[24px] max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 bg-tiwa-brand text-white flex items-center justify-between gap-4">
+      <div className="bg-white border border-[#E2E8F0] rounded-[12px] max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden text-[#0F172A]">
+        <div className="px-6 py-4 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <h3 id="marketplace-modal-title" className="font-bold text-base">
+            <h3 id="marketplace-modal-title" className="font-semibold text-[15px] text-[#0F172A]">
               Pencarian Harga Komponen &amp; Eskalasi
             </h3>
-            <p className="text-xs text-tiwa-mutedBrand truncate">{bomItem.item_name}</p>
+            <p className="text-[12.5px] text-[#64748B] truncate">{bomItem.item_name}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog pencarian harga"
-            className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-white/40 hover:bg-white hover:text-tiwa-brand text-white transition-colors"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-[8px] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#475569] transition-colors"
           >
-            <X className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-5 text-tiwa-stage">
+        <div className="p-6 overflow-y-auto space-y-5">
           <div className="flex flex-col sm:flex-row gap-2">
             <label htmlFor="market-search-input" className="sr-only">
               Kata kunci komponen
@@ -113,14 +113,14 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="flex-1 px-3.5 min-h-11 border border-slate-300 rounded-lg text-sm"
+              className="tiwa-input flex-1"
               placeholder="Contoh: CNP CDMF SS316"
             />
             <button
               type="button"
               onClick={() => runSearch(false)}
               disabled={loading}
-              className="yuga-pill gap-1.5"
+              className="tiwa-primary-btn min-h-[40px]"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -136,15 +136,15 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 runSearch(true);
               }}
               disabled={loading}
-              className="px-4 min-h-[46px] bg-white border border-tiwa-brand text-tiwa-brand hover:bg-tiwa-brand hover:text-white rounded-[90px] text-xs font-medium transition-colors"
+              className="tiwa-secondary-btn min-h-[40px]"
             >
               Perluas B2B
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-tiwa-surface p-3.5 border border-tiwa-brand text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F1F5F9] p-4 rounded-[8px]">
             <div>
-              <label htmlFor="shipping-cost-input" className="block text-xs font-bold text-tiwa-stage mb-1">
+              <label htmlFor="shipping-cost-input" className="block text-[12px] font-medium text-[#475569] mb-1">
                 Estimasi Ongkir per Satuan (Rp)
               </label>
               <input
@@ -152,7 +152,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 type="number"
                 value={shippingCost}
                 onChange={(e) => setShippingCost(Number(e.target.value || 0))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-sm tabular-nums bg-white"
+                className="tiwa-input"
               />
             </div>
             <div className="flex items-center gap-2 pt-2 sm:pt-5">
@@ -161,38 +161,41 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 type="checkbox"
                 checked={saveCatalog}
                 onChange={(e) => setSaveCatalog(e.target.checked)}
-                className="w-4 h-4 accent-[#393691]"
+                className="w-4 h-4 accent-[#3B3E95]"
               />
-              <label htmlFor="saveCat" className="text-xs text-tiwa-stage font-medium">
-                Simpan harga &amp; URL ke Master Katalog (Opsional, khusus Engineer/Director)
+              <label htmlFor="saveCat" className="text-[12.5px] text-[#0F172A] font-medium">
+                Simpan harga &amp; URL ke Master Katalog (Opsional)
               </label>
             </div>
           </div>
 
-          <div className="p-3 bg-amber-50 border border-amber-700 text-amber-950 text-xs">
+          <div className="p-3 rounded-[8px] bg-[#FEF3C7] text-[#B45309] text-[12.5px] font-medium">
             Harga marketplace bersifat referensi pasar indikatif, bukan kuotasi resmi supplier. Gunakan Kuotasi Tertulis Supplier untuk item bernilai tinggi.
           </div>
 
           {error && (
-            <div role="alert" className="p-3 bg-red-50 border-2 border-red-700 text-red-950 text-xs">
+            <div role="alert" className="p-3 rounded-[8px] bg-[#FEE2E2] text-[#B91C1C] text-[12.5px]">
               {error}
             </div>
           )}
 
           {loading && !result && (
-            <div className="py-6 text-center text-xs text-tiwa-stage flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-tiwa-brand" aria-hidden="true" />
+            <div className="py-6 text-center text-[13px] text-[#475569] flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
               <span>Mencari kandidat harga dari katalog dan marketplace...</span>
             </div>
           )}
 
           {result && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-tiwa-mutedLight">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#64748B]">
                 <span>
-                  Kueri: <code className="font-mono bg-tiwa-surface text-tiwa-brand px-1.5 py-0.5 rounded">{result.query_used}</code>
+                  Kueri:{" "}
+                  <code className="mono-num bg-[#EEF2FF] text-[#3B3E95] px-2 py-0.5 rounded-[4px]">
+                    {result.query_used}
+                  </code>
                 </span>
-                <span className="tabular-nums font-semibold text-tiwa-stage">
+                <span className="tabular-nums font-semibold text-[#0F172A]">
                   Tier {result.tier_used} ({result.from_cache ? "Cache 14 Hari" : "Live"})
                 </span>
               </div>
@@ -201,17 +204,17 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 {result.candidates.map((cand, idx) => (
                   <div
                     key={idx}
-                    className={`p-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      cand.is_anomaly ? "border-2 border-red-700 bg-red-50/70" : "border-tiwa-brand bg-white"
+                    className={`p-3.5 rounded-[8px] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      cand.is_anomaly ? "border-[#FCA5A5] bg-[#FEF2F2]" : "border-[#E2E8F0] bg-white"
                     }`}
                   >
                     <div className="space-y-1">
-                      <div className="font-bold text-sm text-tiwa-stage">{cand.title}</div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-tiwa-mutedLight">
+                      <div className="font-semibold text-[13.5px] text-[#0F172A]">{cand.title}</div>
+                      <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#64748B]">
                         <span>Toko: {cand.store_name}</span>
                         <span>Lokasi: {cand.location}</span>
                         {cand.decision_confidence != null && (
-                          <span className="px-2 py-0.5 bg-tiwa-brand text-white font-semibold tabular-nums">
+                          <span className="status-pill is-draft text-[11px] py-1 px-2">
                             Decision 1: {(cand.decision_confidence * 100).toFixed(0)}% valid
                           </span>
                         )}
@@ -219,14 +222,14 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                           href={cand.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-tiwa-brand hover:underline inline-flex items-center gap-1 font-bold"
+                          className="text-[#3B3E95] hover:underline inline-flex items-center gap-1 font-medium"
                         >
                           <span>Buka Tautan</span>
                           <ExternalLink className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
                         </a>
                       </div>
                       {cand.is_anomaly && cand.anomaly_reason && (
-                        <div className="text-xs text-red-900 flex items-center gap-1.5 font-bold">
+                        <div className="text-[12px] text-[#B91C1C] flex items-center gap-1.5 font-medium">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                           <span>{cand.anomaly_reason}</span>
                         </div>
@@ -234,16 +237,16 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right">
-                        <div className="font-semibold text-tiwa-brand tabular-nums">
+                        <div className="font-semibold text-[#3B3E95] tabular-nums">
                           {cand.price > 0 ? formatRp(cand.price) : "Cek Browser"}
                         </div>
-                        <div className="text-[11px] text-tiwa-mutedLight">per {bomItem.unit}</div>
+                        <div className="text-[11.5px] text-[#64748B]">per {bomItem.unit}</div>
                       </div>
                       {cand.price > 0 && (
                         <button
                           type="button"
                           onClick={() => handleApply(cand.price, cand.url, "MARKETPLACE")}
-                          className="px-4 min-h-[40px] bg-tiwa-brand hover:bg-white text-white hover:text-tiwa-brand border-2 border-tiwa-brand rounded-[90px] text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                          className="tiwa-primary-btn min-h-[36px] text-xs"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                           <span>Pilih</span>
@@ -255,26 +258,26 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
               </div>
 
               {result.or_equal_substitutes.length > 0 && (
-                <div className="pt-3 border-t border-tiwa-brand space-y-2">
-                  <h4 className="text-xs font-bold text-tiwa-stage">
+                <div className="pt-3.5 border-t border-[#E2E8F0] space-y-2">
+                  <h4 className="text-[12.5px] font-semibold text-[#0F172A]">
                     Substitusi Setara (Or Equal) dari Master Database
                   </h4>
                   <div className="grid grid-cols-1 gap-2">
                     {result.or_equal_substitutes.map((sub) => (
                       <div
                         key={sub.id}
-                        className="p-2.5 bg-tiwa-surface border border-tiwa-brand flex items-center justify-between gap-2 text-xs"
+                        className="p-3 rounded-[8px] bg-[#F1F5F9] flex items-center justify-between gap-2 text-[13px]"
                       >
                         <div>
-                          <div className="font-semibold text-tiwa-stage">{sub.standard_name}</div>
-                          <div className="text-tiwa-mutedLight font-mono">{sub.sku_code}</div>
+                          <div className="font-medium text-[#0F172A]">{sub.standard_name}</div>
+                          <div className="text-[#64748B] mono-num text-[12px]">{sub.sku_code}</div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-bold tabular-nums text-tiwa-brand">{formatRp(sub.unit_cost)}</span>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="font-semibold tabular-nums text-[#3B3E95]">{formatRp(sub.unit_cost)}</span>
                           <button
                             type="button"
                             onClick={() => handleApply(sub.unit_cost, sub.source_url, "CATALOG")}
-                            className="px-3.5 min-h-[36px] bg-tiwa-brand hover:bg-white text-white hover:text-tiwa-brand border border-tiwa-brand rounded-[90px] text-xs font-medium transition-colors"
+                            className="tiwa-primary-btn min-h-[34px] text-xs"
                           >
                             Pakai Setara
                           </button>
@@ -285,9 +288,9 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-tiwa-brand flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-3">
+              <div className="pt-3.5 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-3">
                 <div className="flex-1">
-                  <label htmlFor="manual-est-price" className="block text-xs font-bold text-tiwa-stage mb-1">
+                  <label htmlFor="manual-est-price" className="block text-[12px] font-medium text-[#475569] mb-1">
                     Input Harga Manual / Lot Estimasi [ESTIMASI] (Rp)
                   </label>
                   <input
@@ -296,7 +299,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                     value={manualPrice}
                     onChange={(e) => setManualPrice(e.target.value)}
                     placeholder="Contoh: 1500000"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums"
+                    className="tiwa-input"
                   />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -311,14 +314,14 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                         handleApply(val, null, "ESTIMATE", estName);
                       }
                     }}
-                    className="px-4 min-h-[42px] bg-tiwa-brand hover:bg-white text-white hover:text-tiwa-brand border-2 border-tiwa-brand rounded-[90px] text-xs font-medium transition-colors"
+                    className="tiwa-primary-btn min-h-[40px]"
                   >
                     Simpan [ESTIMASI]
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApply(0, null, "NEEDS_MANUAL_QUOTE")}
-                    className="px-3.5 min-h-[42px] bg-red-50 text-red-900 border border-red-700 rounded-[90px] text-xs font-bold hover:bg-red-100"
+                    className="min-h-[40px] px-3.5 rounded-[8px] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA] text-[12.5px] font-semibold transition-colors"
                   >
                     Tandai Rp 0 (Manual Quote)
                   </button>

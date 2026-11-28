@@ -83,18 +83,16 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-t-2 border-tiwa-brand pt-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-bold text-tiwa-stage text-base">
-            Sakelar Blok PFD
-          </h3>
+    <div className="space-y-5">
+      <section className="tiwa-card space-y-4">
+        <div className="tiwa-card-head">
+          <h3 className="tiwa-card-title">Sakelar Blok P&amp;ID / PFD</h3>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={loadSvg}
               disabled={loading}
-              className="px-4 min-h-11 bg-white hover:bg-tiwa-brand text-tiwa-brand hover:text-white border border-tiwa-brand rounded-[90px] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+              className="tiwa-secondary-btn min-h-[38px]"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -107,7 +105,7 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
               href={exportUrl(project.id, "pfd.png")}
               target="_blank"
               rel="noreferrer"
-              className="yuga-pill gap-2"
+              className="tiwa-primary-btn min-h-[38px]"
             >
               <Download className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Unduh PNG</span>
@@ -126,37 +124,38 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
                 aria-pressed={active}
                 disabled={isToggling}
                 onClick={() => toggleModule(m.key, m.label)}
-                className={`px-3.5 min-h-10 rounded-[90px] text-xs border transition-colors inline-flex items-center gap-1.5 ${
+                className={`px-3 min-h-[36px] rounded-[8px] text-[12.5px] border transition-colors inline-flex items-center gap-1.5 ${
                   active
-                    ? "bg-tiwa-brand text-white border-tiwa-brand font-bold"
-                    : "bg-white text-tiwa-stage border-tiwa-brand font-normal hover:bg-tiwa-surface"
+                    ? "bg-[#EEF2FF] text-[#3B3E95] border-transparent font-semibold"
+                    : "bg-white text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] font-medium"
                 }`}
               >
                 {isToggling && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
-                <span>{active ? "Aktif: " : ""}{m.label}</span>
+                <span>{m.label}</span>
+                <span className="text-[11px] opacity-80">{active ? "Aktif" : "Nonaktif"}</span>
               </button>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      <div className="bg-white p-4 border-2 border-tiwa-brand overflow-x-auto">
+      <section className="tiwa-card p-4 overflow-x-auto">
         {loading && !svgMarkup ? (
-          <div className="h-64 flex items-center justify-center gap-2 text-sm text-tiwa-stage">
-            <Loader2 className="w-5 h-5 animate-spin text-tiwa-brand" aria-hidden="true" />
+          <div className="h-64 flex items-center justify-center gap-2 text-sm text-[#475569]">
+            <Loader2 className="w-5 h-5 animate-spin text-[#3B3E95]" aria-hidden="true" />
             <span>Merakit skematik PFD...</span>
           </div>
         ) : error ? (
-          <div className="h-40 flex flex-col items-center justify-center gap-3 text-sm text-red-900">
+          <div className="h-40 flex flex-col items-center justify-center gap-3 text-sm text-[#B91C1C]">
             <span>Gagal memuat diagram PFD: {error}</span>
-            <button type="button" onClick={loadSvg} className="yuga-pill-outline">
+            <button type="button" onClick={loadSvg} className="tiwa-secondary-btn">
               Muat Ulang Diagram
             </button>
           </div>
         ) : (
           <div className="min-w-[820px]" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
         )}
-      </div>
+      </section>
     </div>
   );
 }
