@@ -1,0 +1,392 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class LabParamsSchema(BaseModel):
+    tds_ppm: float | None = None
+    turbidity_ntu: float | None = None
+    ph: float | None = None
+    iron_ppm: float | None = None
+    manganese_ppm: float | None = None
+    hardness_ppm: float | None = None
+    chlorine_ppm: float | None = None
+    chloride_ppm: float | None = None
+    silica_ppm: float | None = None
+    temperature_c: float | None = None
+    calcium_ppm: float | None = None
+    magnesium_ppm: float | None = None
+    bicarbonate_ppm: float | None = None
+    sulfate_ppm: float | None = None
+    coliform_cfu: float | None = None
+    h2s_ppm: float | None = None
+    aluminium_ppm: float | None = None
+    toc_ppm: float | None = None
+    oil_grease_ppm: float | None = None
+    sdi: float | None = None
+    color_tcu: float | None = None
+    source_water_type: str | None = None  # BOREHOLE | PDAM | SURFACE | SEAWATER
+    sample_source_name: str | None = None
+    lab_name: str | None = None
+    lab_image_path: str | None = None
+
+
+class ProjectionParamsSchema(BaseModel):
+    feed_flow_m3h: float = 8.0
+    product_flow_m3h: float = 4.0
+    recovery_pct: float = 50.0
+    feed_pressure_bar: float = 12.0
+    feed_tds_ppm: float = 2000.0
+    permeate_tds_ppm: float = 18.39
+    membrane_brand: str = "DuPont FilmTec"
+    membrane_model: str = "BW30 PRO-400"
+    membrane_qty: int = 4
+    pv_qty: int = 1
+    elements_per_pv: int = 4
+    lsi: float = 0.0
+    sdsi: float = 0.0
+    specific_energy_kwh_m3: float | None = None
+    projection_file_path: str | None = None
+
+
+class FieldNotesSchema(BaseModel):
+    power_supply: str = "3ph_380v"  # "1ph_220v" | "3ph_380v"
+    is_coastal_corrosive: bool = False
+    raw_tank_included: bool = False
+    product_tank_included: bool = True
+    product_tank_capacity_l: int = 2000
+    product_tank_qty: int = 5
+    include_distribution_system: bool = False
+    blueprint_image_path: str | None = None
+    notes: str = ""
+
+
+class MasterItemCreate(BaseModel):
+    sku_code: str
+    category_code: str
+    category_name: str | None = None
+    section_type: str = "RO_MAIN"
+    standard_name: str
+    aliases_json: list[str] = Field(default_factory=list)
+    unit: str = "pcs"
+    specs_json: dict[str, Any] = Field(default_factory=dict)
+    unit_cost: float = 0.0
+    default_shipping_cost: float = 0.0
+    currency: str = "IDR"
+    fx_rate_idr: float = 1.0
+    price_valid_until: datetime | None = None
+    price_source: str = "MANUAL"
+    source_url: str | None = None
+    product_image_path: str | None = None
+    diagram_symbol_id: str | None = None
+
+
+class MasterItemUpdate(BaseModel):
+    standard_name: str | None = None
+    aliases_json: list[str] | None = None
+    unit: str | None = None
+    specs_json: dict[str, Any] | None = None
+    unit_cost: float | None = None
+    default_shipping_cost: float | None = None
+    currency: str | None = None
+    fx_rate_idr: float | None = None
+    price_valid_until: datetime | None = None
+    price_source: str | None = None
+    source_url: str | None = None
+    product_image_path: str | None = None
+
+
+class MasterItemOut(BaseModel):
+    id: int
+    sku_code: str
+    category_code: str
+    category_name: str
+    section_type: str
+    standard_name: str
+    aliases_json: list[str]
+    unit: str
+    specs_json: dict[str, Any]
+    unit_cost: float
+    default_shipping_cost: float
+    currency: str = "IDR"
+    fx_rate_idr: float = 1.0
+    price_valid_until: datetime | None = None
+    price_source: str
+    source_url: str | None
+    price_updated_at: datetime
+    product_image_path: str | None
+    diagram_symbol_id: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class ProjectBomItemCreate(BaseModel):
+    item_id: int | None = None
+    section_type: Literal["RO_MAIN", "DISTRIBUTION"] = "RO_MAIN"
+    category_code: str
+    category_name: str | None = None
+    subgroup: str = ""
+    item_name: str
+    specs_note: str = ""
+    qty: float = 1.0
+    unit: str = "pcs"
+    unit_cost: float = 0.0
+    shipping_cost: float = 0.0
+    power_kw: float = 0.0
+    formula_note: str = ""
+    price_status: str = "CATALOG"
+    source_url: str | None = None
+    is_active: bool = True
+
+
+class ProjectBomItemUpdate(BaseModel):
+    item_name: str | None = None
+    specs_note: str | None = None
+    qty: float | None = None
+    unit: str | None = None
+    unit_cost: float | None = None
+    shipping_cost: float | None = None
+    power_kw: float | None = None
+    price_status: str | None = None
+    source_url: str | None = None
+    is_active: bool | None = None
+
+
+class ProjectBomItemOut(BaseModel):
+    id: int
+    project_id: int
+    item_id: int | None
+    section_type: str
+    category_code: str
+    category_name: str
+    subgroup: str
+    sort_order: int
+    item_name: str
+    specs_note: str
+    qty: float
+    unit: str
+    unit_cost: float
+    shipping_cost: float
+    power_kw: float
+    formula_note: str
+    price_status: str
+    source_url: str | None
+    is_active: bool
+    line_total: float = 0.0
+
+    model_config = {"from_attributes": True}
+
+
+class ProjectCreate(BaseModel):
+    proposal_no: str
+    client_name: str
+    attn_name: str = "Management"
+    project_date: str = ""
+    system_type: Literal["BWRO", "SWRO"] = "BWRO"
+    capacity_m3_day: float = 96.0
+    raw_tds_ppm: float = 2000.0
+    lab_params_json: dict[str, Any] = Field(default_factory=dict)
+    projection_params_json: dict[str, Any] = Field(default_factory=dict)
+    field_notes_json: dict[str, Any] = Field(default_factory=dict)
+    active_modules_json: dict[str, Any] | None = None
+    pricing_mode: Literal["TIWA_ACTUAL", "SDD_STANDARD"] = "TIWA_ACTUAL"
+    markup_material: float = 1.8
+    markup_labor: float = 2.0
+    include_ppn: bool = True
+    auto_generate_bom: bool = True
+    data_verified_by_engineer: bool = False
+
+
+class ProjectUpdate(BaseModel):
+    proposal_no: str | None = None
+    client_name: str | None = None
+    attn_name: str | None = None
+    project_date: str | None = None
+    system_type: Literal["BWRO", "SWRO"] | None = None
+    capacity_m3_day: float | None = None
+    raw_tds_ppm: float | None = None
+    lab_params_json: dict[str, Any] | None = None
+    projection_params_json: dict[str, Any] | None = None
+    field_notes_json: dict[str, Any] | None = None
+    active_modules_json: dict[str, Any] | None = None
+    pricing_mode: Literal["TIWA_ACTUAL", "SDD_STANDARD"] | None = None
+    markup_material: float | None = None
+    markup_labor: float | None = None
+    include_ppn: bool | None = None
+    narrative_json: dict[str, Any] | None = None
+    status: Literal["DRAFT", "READY", "APPROVED"] | None = None
+    data_verified_by_engineer: bool | None = None
+    valid_until: datetime | None = None
+
+
+class ProjectOut(BaseModel):
+    id: int
+    proposal_no: str
+    client_name: str
+    attn_name: str
+    project_date: str
+    system_type: str
+    capacity_m3_day: float
+    raw_tds_ppm: float
+    lab_params_json: dict[str, Any]
+    projection_params_json: dict[str, Any]
+    field_notes_json: dict[str, Any]
+    active_modules_json: dict[str, Any]
+    pricing_mode: str
+    markup_material: float
+    markup_labor: float
+    include_ppn: bool
+    summary_json: dict[str, Any]
+    narrative_json: dict[str, Any]
+    status: str
+    valid_until: datetime | None = None
+    approved_by: str | None = None
+    approved_at: datetime | None = None
+    risk_tier: str = "MEDIUM"
+    data_verified_by_engineer: bool = False
+    is_reference: bool
+    created_at: datetime
+    updated_at: datetime
+    bom_items: list[ProjectBomItemOut] = Field(default_factory=list)
+    consistency_report: dict[str, Any] | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class ProjectListOut(BaseModel):
+    id: int
+    proposal_no: str
+    client_name: str
+    attn_name: str
+    project_date: str
+    system_type: str
+    capacity_m3_day: float
+    raw_tds_ppm: float
+    pricing_mode: str
+    summary_json: dict[str, Any]
+    status: str
+    valid_until: datetime | None = None
+    approved_by: str | None = None
+    risk_tier: str = "MEDIUM"
+    data_verified_by_engineer: bool = False
+    is_reference: bool
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MarketplaceCandidate(BaseModel):
+    title: str
+    price: float
+    store_name: str
+    location: str
+    url: str
+    source_domain: str = "tokopedia.com"
+    is_anomaly: bool = False
+    anomaly_reason: str | None = None
+    tier: int = 1
+    decision_confidence: float | None = None
+    relevance_score: float = 0.0
+    is_reference_only: bool = True
+
+
+class MarketplaceSearchRequest(BaseModel):
+    query: str
+    bom_item_id: int | None = None
+    material: str | None = None
+    size: str | None = None
+    relax_query: bool = False
+
+
+class MarketplaceSearchResponse(BaseModel):
+    query_used: str
+    tier_used: int
+    from_cache: bool
+    candidates: list[MarketplaceCandidate]
+    or_equal_substitutes: list[MasterItemOut] = Field(default_factory=list)
+
+
+class ApplyPriceCandidateRequest(BaseModel):
+    bom_item_id: int
+    unit_cost: float
+    shipping_cost: float = 0.0
+    source_url: str | None = None
+    price_status: Literal["MARKETPLACE", "CATALOG", "ESTIMATE", "NEEDS_MANUAL_QUOTE"] = "MARKETPLACE"
+    save_to_master_catalog: bool = False
+    custom_name: str | None = None
+
+
+class CoPilotRequest(BaseModel):
+    instruction: str
+    dry_run: bool = False
+
+
+class CoPilotResponse(BaseModel):
+    reply: str
+    actions_applied: list[str]
+    diff_items: list[dict[str, Any]] = Field(default_factory=list)
+    requires_confirmation: bool = False
+    project: ProjectOut
+
+
+class SettingsUpdate(BaseModel):
+    llm_provider: str | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str | None = None
+    gemini_decision_model: str | None = None
+    openai_api_key: str | None = None
+    openai_model: str | None = None
+    serper_api_key: str | None = None
+    default_markup_material: float | None = None
+    default_markup_labor: float | None = None
+    ppn_rate: float | None = None
+    approval_threshold_idr: float | None = None
+    require_director_approval: bool | None = None
+    quote_validity_days: int | None = None
+    min_gross_margin_pct: float | None = None
+    price_max_age_days: int | None = None
+    allow_external_llm_client_pii: bool | None = None
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    full_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class UserCreateRequest(BaseModel):
+    username: str
+    full_name: str
+    role: Literal["ENGINEER", "SALES", "DIRECTOR", "ADMIN"] = "ENGINEER"
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    project_id: int | None
+    actor_username: str
+    actor_role: str
+    action: str
+    detail_json: dict[str, Any]
+    created_at: datetime
+
+    model_config = {"from_attributes": True}

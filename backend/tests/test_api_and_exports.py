@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import openpyxl
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.main import app
+
+
+def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
+    with TestClient(app) as client:
+        # 1. Health check & login
+        assert client.get("/api/health").status_code == 200
+        login_res = client.post("/api/auth/login", json={"username": "engineer", "password": "tiwa2026"})
+        assert login_res.status_code == 200
+        headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+        projects = client.get("/api/projects", headers=headers).json()
+        assert len(projects) >= 3
+
+        finns = next(p for p in projects if p["proposal_no"] == "BWRO 103/IX/2026")
+        pid = finns["id"]
+
+        # 2. Export PFD SVG, PFD PNG, Excel HPP, Proposal DOCX & PDF on seeded Finns project
+        r_svg = client.get(f"/api/projects/{pid}/export/pfd.svg", headers=headers)
+        assert r_svg.status_code == 200
+        assert "<svg" in r_svg.text
+
+        r_png = client.get(f"/api/projects/{pid}/export/pfd.png", headers=headers)
+        assert r_png.status_code == 200
+        assert len(r_png.content) > 5000
+
+        r_xlsx = client.get(f"/api/projects/{pid}/export/hpp.xlsx", headers=headers)
+        assert r_xlsx.status_code == 200
+        tmp_xlsx = Path("data/exports/test_verify_hpp.xlsx")
+        tmp_xlsx.write_bytes(r_xlsx.content)
+        wb = openpyxl.load_workbook(tmp_xlsx, data_only=False)
+        assert "Rekap RO Utama" in wb.sheetnames
+        assert "Distribusi" in wb.sheetnames
+        # Ensure live Excel formulas exist
+        ws = wb["Rekap RO Utama"]
+        formulas = [
+            ws.cell(r, c).value
+            for r in range(1, ws.max_row + 1)
+            for c in (3, 5, 6)
+            if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith("=")
+        ]
+        assert len(formulas) > 20
+
+        r_docx = client.get(f"/api/projects/{pid}/export/proposal.docx", headers=headers)
+        assert r_docx.status_code == 200
+        assert len(r_docx.content) > 10000
+
+        r_pdf = client.get(f"/api/projects/{pid}/export/proposal.pdf", headers=headers)
+        assert r_pdf.status_code == 200
+        assert r_pdf.content[:4] == b"%PDF"
+
+        # 3. Create new custom project with High TDS (4500 ppm) & verify Zero-Price Guardrail + Co-Pilot
+        create_res = client.post(
+            "/api/projects",
+            json={
+                "proposal_no": "BWRO 999/TEST/2026",
+                "client_name": "PT TEST RESORT BALI",
+                "attn_name": "Bpk. Made",
+                "system_type": "BWRO",
+                "capacity_m3_day": 48.0,
+                "raw_tds_ppm": 4500.0,
+                "lab_params_json": {"tds_ppm": 4500.0, "turbidity_ntu": 2.5, "chlorine_ppm": 0.2},
+                "projection_params_json": {"feed_flow_m3h": 4.0, "product_flow_m3h": 2.0, "recovery_pct": 50.0, "feed_pressure_bar": 15.0, "membrane_qty": 4, "pv_qty": 2, "elements_per_pv": 2},
+                "field_notes_json": {"include_distribution_system": False},
+            },
+            headers=headers,
+        )
+        assert create_res.status_code == 200
+        new_p = create_res.json()
+        new_id = new_p["id"]
+        assert any("SS316" in b["item_name"] for b in new_p["bom_items"] if b["category_code"] == "10_POMPA_MOTOR")
+
+        # Add a custom Rp 0 item -> MUST trigger Zero-Price Guardrail on PDF export (HTTP 422)
+        add_zero = client.post(
+            f"/api/projects/{new_id}/bom",
+            json={
+                "section_type": "RO_MAIN",
+                "category_code": "15_INSTRUMENT_VALVE",
+                "item_name": "Sensor Khusus ORP Analyzer Custom",
+                "qty": 1,
+                "unit": "pcs",
+                "unit_cost": 0,
+            },
+            headers=headers,
+        )
+        assert add_zero.status_code == 200
+        zero_bom_id = add_zero.json()["bom_items"][-1]["id"]
+        assert add_zero.json()["summary_json"]["pdf_export_locked"] is True
+
+        blocked_pdf = client.get(f"/api/projects/{new_id}/export/proposal.pdf", headers=headers)
+        assert blocked_pdf.status_code == 422
+        assert "ZERO_PRICE_GUARDRAIL" in blocked_pdf.json()["detail"]
+
+        # Resolve price via Marketplace apply -> unlocks PDF export
+        search_res = client.post("/api/pricing/search", json={"query": "Pressure Switch Danfoss"}, headers=headers)
+        assert search_res.status_code == 200
+        assert len(search_res.json()["candidates"]) >= 1
+
+        apply_res = client.post(
+            "/api/pricing/apply-candidate",
+            json={
+                "bom_item_id": zero_bom_id,
+                "unit_cost": 1850000.0,
+                "shipping_cost": 50000.0,
+                "price_status": "MARKETPLACE",
+                "source_url": "https://www.tokopedia.com/example-orp",
+                "save_to_master_catalog": True,
+            },
+            headers=headers,
+        )
+        assert apply_res.status_code == 200
+        assert apply_res.json()["summary"]["pdf_export_locked"] is False
+
+        unlocked_pdf = client.get(f"/api/projects/{new_id}/export/proposal.pdf", headers=headers)
+        assert unlocked_pdf.status_code == 200
+        assert unlocked_pdf.content[:4] == b"%PDF"
+
+        # 4. Test Co-Pilot command
+        cp_res = client.post(
+            f"/api/projects/{new_id}/copilot",
+            json={"instruction": "Tambahkan modul UV Sterilizer dan ubah markup material ke 1.85"},
+            headers=headers,
+        )
+        assert cp_res.status_code == 200
+        assert cp_res.json()["project"]["markup_material"] == 1.85
+        assert cp_res.json()["project"]["active_modules_json"]["uv_sterilizer"] is True
+
+        # Clean up temporary test project
+        assert client.delete(f"/api/projects/{new_id}", headers=headers).status_code == 200

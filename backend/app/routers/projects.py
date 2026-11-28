@@ -1,0 +1,503 @@
+from __future__ import annotations
+
+import shutil
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.auth import get_current_user, log_audit, require_roles
+from app.config import ASSETS_MEDIA_DIR, RAW_DATA_DIR, UPLOADS_DIR, load_settings
+from app.constants import CATEGORY_NAME_MAP
+from app.database import get_db
+from app.models import AuditLog, Project, ProjectBomItem, User
+from app.schemas import (
+    AuditLogOut,
+    CoPilotRequest,
+    CoPilotResponse,
+    ProjectBomItemCreate,
+    ProjectBomItemOut,
+    ProjectBomItemUpdate,
+    ProjectCreate,
+    ProjectListOut,
+    ProjectOut,
+    ProjectUpdate,
+)
+from app.services.calculator import calculate_project_summary, compute_line_total
+from app.services.consistency_checker import run_consistency_audit
+from app.services.copilot import execute_copilot_instruction
+from app.services.decision_engine import evaluate_process_rules, generate_recommended_bom
+from app.services.extractor_llm import extract_lab_certificate, generate_technical_narrative, parse_projection_file
+
+
+router = APIRouter(prefix="/api/projects", tags=["Projects"])
+
+_ALLOWED_UPLOAD_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".xlsx", ".xlsm"}
+
+
+def _validate_upload_bytes(filename: str, data: bytes) -> str:
+    settings = load_settings()
+    max_bytes = int(settings.max_upload_size_mb or 15) * 1024 * 1024
+    if len(data) == 0 or len(data) > max_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ukuran file '{filename}' tidak valid (harus > 0 dan <= {settings.max_upload_size_mb} MB).",
+        )
+    ext = Path(filename).suffix.lower()
+    if ext not in _ALLOWED_UPLOAD_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ekstensi file '{ext}' tidak diizinkan. Gunakan: PDF, PNG, JPG, atau XLSX.",
+        )
+    if ext == ".pdf" and not data.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Magic bytes file bukan PDF yang valid.")
+    if ext == ".png" and not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(status_code=400, detail="Magic bytes file bukan PNG yang valid.")
+    if ext in (".jpg", ".jpeg") and not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(status_code=400, detail="Magic bytes file bukan JPEG yang valid.")
+    if ext in (".xlsx", ".xlsm") and not data.startswith(b"PK\x03\x04"):
+        raise HTTPException(status_code=400, detail="Magic bytes file bukan XLSX yang valid.")
+    return ext
+
+
+def _serialize_project(p: Project) -> ProjectOut:
+    summary = calculate_project_summary(p)
+    bom_out = []
+    for b in p.bom_items:
+        item_dict = ProjectBomItemOut.model_validate(b).model_dump()
+        item_dict["line_total"] = compute_line_total(b)
+        bom_out.append(ProjectBomItemOut(**item_dict))
+    consistency = run_consistency_audit(p)
+    return ProjectOut(
+        id=p.id,
+        proposal_no=p.proposal_no,
+        client_name=p.client_name,
+        attn_name=p.attn_name,
+        project_date=p.project_date,
+        system_type=p.system_type,
+        capacity_m3_day=p.capacity_m3_day,
+        raw_tds_ppm=p.raw_tds_ppm,
+        lab_params_json=p.lab_params_json,
+        projection_params_json=p.projection_params_json,
+        field_notes_json=p.field_notes_json,
+        active_modules_json=p.active_modules_json,
+        pricing_mode=p.pricing_mode,
+        markup_material=p.markup_material,
+        markup_labor=p.markup_labor,
+        include_ppn=p.include_ppn,
+        summary_json=summary,
+        narrative_json=p.narrative_json,
+        status=p.status,
+        valid_until=p.valid_until,
+        approved_by=p.approved_by,
+        approved_at=p.approved_at,
+        risk_tier=summary.get("risk_tier", p.risk_tier or "MEDIUM"),
+        data_verified_by_engineer=bool(getattr(p, "data_verified_by_engineer", False)),
+        is_reference=p.is_reference,
+        created_at=p.created_at,
+        updated_at=p.updated_at,
+        bom_items=bom_out,
+        consistency_report=consistency,
+    )
+
+
+def _sync_summary(db: Session, project: Project) -> None:
+    db.flush()
+    db.refresh(project)
+    project.summary_json = calculate_project_summary(project)
+    project.risk_tier = project.summary_json.get("risk_tier", "MEDIUM")
+    db.commit()
+    db.refresh(project)
+
+
+@router.get("", response_model=list[ProjectListOut])
+def list_projects(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[Project]:
+    return db.query(Project).order_by(Project.updated_at.desc(), Project.id.desc()).all()
+
+
+@router.post("/extract-documents")
+async def extract_documents(
+    projection_file: UploadFile | None = File(None),
+    lab_file: UploadFile | None = File(None),
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Extract WAVE Projection PDF/XLSX and Lab Water Certificate securely (size & magic-byte checked)."""
+    result: dict[str, Any] = {"projection_params": None, "lab_params": None}
+
+    if projection_file and projection_file.filename:
+        raw_bytes = await projection_file.read()
+        ext = _validate_upload_bytes(projection_file.filename, raw_bytes)
+        safe_name = f"proj_{uuid.uuid4().hex[:12]}{ext}"
+        dst = UPLOADS_DIR / safe_name
+        dst.write_bytes(raw_bytes)
+        try:
+            parsed = parse_projection_file(dst)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Gagal membaca dokumen WAVE ({projection_file.filename}): {exc}",
+            ) from exc
+        parsed["projection_file_path"] = f"/uploads/{safe_name}"
+        parsed["uploaded_filename"] = Path(projection_file.filename).name
+        result["projection_params"] = parsed
+
+    if lab_file and lab_file.filename:
+        raw_bytes = await lab_file.read()
+        ext = _validate_upload_bytes(lab_file.filename, raw_bytes)
+        safe_name = f"lab_{uuid.uuid4().hex[:12]}{ext}"
+        dst = UPLOADS_DIR / safe_name
+        dst.write_bytes(raw_bytes)
+        try:
+            parsed_lab = await extract_lab_certificate(dst)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Gagal membaca dokumen Uji Lab ({lab_file.filename}): {exc}",
+            ) from exc
+        parsed_lab["lab_image_path"] = f"/uploads/{safe_name}"
+        parsed_lab["uploaded_filename"] = Path(lab_file.filename).name
+        result["lab_params"] = parsed_lab
+
+    return result
+
+
+@router.get("/sample-wave/{sample_key}")
+def extract_sample_wave(sample_key: str, _user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Quick 1-click extraction from staged TiWA WAVE PDF samples."""
+    if sample_key == "parewa":
+        p = RAW_DATA_DIR / "SUMMARY Export Projection Parewa Catering BWRO 6 CMD 2000 ppm.pdf"
+    else:
+        p = RAW_DATA_DIR / "SUMMARY export Projection Finns Beach Club VIP Area BWRO 96 CMD 2000 ppm.pdf"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="Sample WAVE PDF not found")
+    parsed = parse_projection_file(p)
+    parsed["uploaded_filename"] = p.name
+    return parsed
+
+
+@router.get("/sample-lab")
+async def extract_sample_lab(_user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Quick 1-click extraction from staged TiWA lab certificate image."""
+    sample_path = ASSETS_MEDIA_DIR / "sample_lab_finns.png"
+    if not sample_path.exists():
+        raise HTTPException(status_code=404, detail="Sample lab certificate not found")
+    parsed = await extract_lab_certificate(sample_path)
+    parsed["lab_image_path"] = "/media/sample_lab_finns.png"
+    parsed["uploaded_filename"] = sample_path.name
+    return parsed
+
+
+@router.post("/evaluate-rules")
+def preview_decision_rules(payload: dict[str, Any], _user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return evaluate_process_rules(
+        payload.get("lab_params", {}),
+        payload.get("projection_params", {}),
+        payload.get("field_notes", {}),
+    )
+
+
+@router.post("", response_model=ProjectOut)
+async def create_project(
+    payload: ProjectCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    proj_with_type = dict(payload.projection_params_json or {})
+    proj_with_type["system_type"] = payload.system_type
+    rule_eval = evaluate_process_rules(
+        payload.lab_params_json, proj_with_type, payload.field_notes_json
+    )
+    modules = payload.active_modules_json or rule_eval["active_modules"]
+    narr = await generate_technical_narrative(
+        {
+            "raw_tds_ppm": payload.raw_tds_ppm,
+            "capacity_m3_day": payload.capacity_m3_day,
+            "wetted_material": rule_eval["wetted_material"],
+            "active_modules": modules,
+        }
+    )
+
+    settings = load_settings()
+    valid_until = datetime.now(timezone.utc) + timedelta(days=int(settings.quote_validity_days or 30))
+    project = Project(
+        proposal_no=payload.proposal_no,
+        client_name=payload.client_name,
+        attn_name=payload.attn_name,
+        project_date=payload.project_date or datetime.now().strftime("%d %B %Y").upper(),
+        system_type=payload.system_type,
+        capacity_m3_day=payload.capacity_m3_day,
+        raw_tds_ppm=payload.raw_tds_ppm,
+        lab_params_json=payload.lab_params_json,
+        projection_params_json=payload.projection_params_json,
+        field_notes_json=payload.field_notes_json,
+        active_modules_json=modules,
+        pricing_mode=payload.pricing_mode,
+        markup_material=payload.markup_material,
+        markup_labor=payload.markup_labor,
+        include_ppn=payload.include_ppn,
+        narrative_json=narr,
+        status="DRAFT",
+        valid_until=valid_until,
+        data_verified_by_engineer=bool(payload.data_verified_by_engineer),
+        is_reference=False,
+    )
+    db.add(project)
+    db.flush()
+
+    if payload.auto_generate_bom:
+        generate_recommended_bom(db, project)
+    else:
+        project.summary_json = calculate_project_summary(project, [])
+        project.risk_tier = project.summary_json.get("risk_tier", "MEDIUM")
+
+    log_audit(
+        db,
+        user=user,
+        action="CREATE_PROJECT",
+        project_id=project.id,
+        detail={"proposal_no": project.proposal_no, "system_type": project.system_type, "capacity_m3_day": project.capacity_m3_day},
+    )
+    db.commit()
+    db.refresh(project)
+    return _serialize_project(project)
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+def get_project(
+    project_id: int,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _serialize_project(p)
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+def update_project(
+    project_id: int,
+    payload: ProjectUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("status") == "APPROVED" and user.role not in ("DIRECTOR", "ADMIN"):
+        raise HTTPException(status_code=403, detail="Approval proyek hanya melalui endpoint /approve oleh DIRECTOR/ADMIN.")
+    for k, v in updates.items():
+        setattr(p, k, v)
+    log_audit(db, user=user, action="UPDATE_PROJECT", project_id=p.id, detail={"fields": list(updates.keys())})
+    _sync_summary(db, p)
+    return _serialize_project(p)
+
+
+@router.delete("/{project_id}")
+def delete_project(
+    project_id: int,
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    log_audit(db, user=user, action="DELETE_PROJECT", project_id=None, detail={"deleted_id": p.id, "proposal_no": p.proposal_no})
+    db.delete(p)
+    db.commit()
+    return {"status": "deleted"}
+
+
+@router.post("/{project_id}/regenerate-bom", response_model=ProjectOut)
+def regenerate_bom(
+    project_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    db.query(ProjectBomItem).filter(ProjectBomItem.project_id == p.id).delete()
+    db.flush()
+    generate_recommended_bom(db, p)
+    log_audit(db, user=user, action="REGENERATE_BOM", project_id=p.id)
+    db.commit()
+    db.refresh(p)
+    return _serialize_project(p)
+
+
+@router.post("/{project_id}/bom", response_model=ProjectOut)
+def add_bom_item(
+    project_id: int,
+    payload: ProjectBomItemCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    max_order = max((b.sort_order for b in p.bom_items), default=0)
+    data = payload.model_dump()
+    if not data.get("category_name"):
+        data["category_name"] = CATEGORY_NAME_MAP.get(payload.category_code, payload.category_code)
+    if data["is_active"] and data["qty"] > 0 and data["unit_cost"] <= 0:
+        data["price_status"] = "NEEDS_MANUAL_QUOTE"
+    b = ProjectBomItem(project_id=p.id, sort_order=max_order + 1, **data)
+    db.add(b)
+    log_audit(db, user=user, action="ADD_BOM_ITEM", project_id=p.id, detail={"item_name": b.item_name, "unit_cost": b.unit_cost})
+    _sync_summary(db, p)
+    return _serialize_project(p)
+
+
+@router.patch("/{project_id}/bom/{bom_id}", response_model=ProjectOut)
+def update_bom_item(
+    project_id: int,
+    bom_id: int,
+    payload: ProjectBomItemUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    b = db.query(ProjectBomItem).filter(ProjectBomItem.id == bom_id, ProjectBomItem.project_id == project_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="BoM item not found")
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(b, k, v)
+    if "unit_cost" in updates and float(b.unit_cost) > 0 and b.price_status == "NEEDS_MANUAL_QUOTE":
+        b.price_status = "CATALOG"
+    elif "unit_cost" in updates and float(b.unit_cost) <= 0 and b.is_active and b.qty > 0:
+        b.price_status = "NEEDS_MANUAL_QUOTE"
+    log_audit(db, user=user, action="UPDATE_BOM_ITEM", project_id=p.id, detail={"bom_id": bom_id, "fields": list(updates.keys())})
+    _sync_summary(db, p)
+    return _serialize_project(p)
+
+
+@router.delete("/{project_id}/bom/{bom_id}", response_model=ProjectOut)
+def delete_bom_item(
+    project_id: int,
+    bom_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    b = db.query(ProjectBomItem).filter(ProjectBomItem.id == bom_id, ProjectBomItem.project_id == project_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="BoM item not found")
+    log_audit(db, user=user, action="DELETE_BOM_ITEM", project_id=p.id, detail={"bom_id": bom_id, "item_name": b.item_name})
+    db.delete(b)
+    _sync_summary(db, p)
+    return _serialize_project(p)
+
+
+@router.post("/{project_id}/copilot", response_model=CoPilotResponse)
+async def run_copilot(
+    project_id: int,
+    payload: CoPilotRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CoPilotResponse:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    reply, actions, diff_items = await execute_copilot_instruction(
+        db, p, payload.instruction, dry_run=payload.dry_run
+    )
+    if not payload.dry_run and actions:
+        log_audit(
+            db,
+            user=user,
+            action="COPILOT_MUTATE",
+            project_id=p.id,
+            detail={"instruction": payload.instruction[:180], "actions": actions},
+        )
+        db.commit()
+    return CoPilotResponse(
+        reply=reply,
+        actions_applied=actions,
+        diff_items=diff_items,
+        requires_confirmation=bool(payload.dry_run and diff_items),
+        project=_serialize_project(p),
+    )
+
+
+@router.post("/{project_id}/approve", response_model=ProjectOut)
+def approve_project(
+    project_id: int,
+    director: User = Depends(require_roles("DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    summary = calculate_project_summary(p)
+    if summary["unpriced_active_items_count"] > 0:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Tidak dapat approve proyek: masih ada {summary['unpriced_active_items_count']} item aktif bernilai Rp 0.",
+        )
+    if summary.get("is_expired"):
+        raise HTTPException(
+            status_code=422,
+            detail="Tidak dapat approve penawaran yang sudah melewati tanggal berlaku (expired).",
+        )
+    audit_report = run_consistency_audit(p)
+    if audit_report["critical_count"] > 0:
+        first_msg = next((c["message"] for c in audit_report["checks"] if c["severity"] == "CRITICAL"), "Masalah konsistensi kritis")
+        raise HTTPException(
+            status_code=422,
+            detail=f"Approve ditolak oleh Consistency Checker: {first_msg}",
+        )
+    p.status = "APPROVED"
+    p.approved_by = director.username
+    p.approved_at = datetime.now(timezone.utc)
+    p.risk_tier = summary.get("risk_tier", "MEDIUM")
+    p.summary_json = summary
+    log_audit(
+        db,
+        user=director,
+        action="APPROVE_PROJECT",
+        project_id=p.id,
+        detail={"risk_tier": p.risk_tier, "subtotal_excl_ppn": summary["subtotal_excl_ppn"]},
+    )
+    db.commit()
+    db.refresh(p)
+    return _serialize_project(p)
+
+
+@router.get("/{project_id}/consistency")
+def get_project_consistency(
+    project_id: int,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return run_consistency_audit(p)
+
+
+@router.get("/{project_id}/audit-logs", response_model=list[AuditLogOut])
+def get_project_audit_logs(
+    project_id: int,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[AuditLog]:
+    return (
+        db.query(AuditLog)
+        .filter(AuditLog.project_id == project_id)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(100)
+        .all()
+    )

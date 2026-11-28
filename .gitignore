@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/npm-debug.log*
+.next/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data, database & generated exports/uploads (synced separately to server)
+backend/data/tiwa_ro.db
+backend/data/tiwa_ro.db-*
+backend/data/.auth.key
+backend/data/.secret.key
+backend/data/runtime_settings.json
+backend/data/uploads/*
+backend/data/exports/*
+backend/data/raw/*
+
+# OS / Misc
+.DS_Store
+Thumbs.db
+nul
+*.log

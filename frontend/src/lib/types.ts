@@ -1,0 +1,212 @@
+export interface CategoryBlock {
+  code: string;
+  name: string;
+  order: number;
+  is_labor: boolean;
+}
+
+export interface MasterItem {
+  id: number;
+  sku_code: string;
+  category_code: string;
+  category_name: string;
+  section_type: string;
+  standard_name: string;
+  aliases_json: string[];
+  unit: string;
+  specs_json: Record<string, unknown>;
+  unit_cost: number;
+  default_shipping_cost: number;
+  price_source: string;
+  source_url: string | null;
+  price_updated_at: string;
+  product_image_path: string | null;
+  diagram_symbol_id: string | null;
+}
+
+export interface ProjectBomItem {
+  id: number;
+  project_id: number;
+  item_id: number | null;
+  section_type: "RO_MAIN" | "DISTRIBUTION";
+  category_code: string;
+  category_name: string;
+  subgroup: string;
+  sort_order: number;
+  item_name: string;
+  specs_note: string;
+  qty: number;
+  unit: string;
+  unit_cost: number;
+  shipping_cost: number;
+  power_kw: number;
+  formula_note: string;
+  price_status: "CATALOG" | "MARKETPLACE" | "STALE" | "ESTIMATE" | "NEEDS_MANUAL_QUOTE";
+  source_url: string | null;
+  is_active: boolean;
+  line_total: number;
+}
+
+export interface ProjectSummary {
+  pricing_mode: "TIWA_ACTUAL" | "SDD_STANDARD";
+  include_distribution_system: boolean;
+  category_subtotals_ro: Record<string, number>;
+  category_subtotals_dist: Record<string, number>;
+  ro_material_hpp: number;
+  ro_labor_workshop: number;
+  ro_labor_field: number;
+  ro_labor_total: number;
+  ro_total_hpp: number;
+  ro_unit_selling_price: number;
+  ro_installation_selling_price: number;
+  ro_total_selling: number;
+  dist_material_hpp: number;
+  dist_labor_workshop: number;
+  dist_labor_field: number;
+  dist_labor_total: number;
+  dist_total_hpp: number;
+  dist_selling_price: number;
+  dist_installation_selling_price: number;
+  dist_total_selling: number;
+  total_hpp_all: number;
+  subtotal_excl_ppn: number;
+  ppn_11_amount: number;
+  grand_total_incl_ppn: number;
+  gross_margin_idr: number;
+  gross_margin_pct: number;
+  ro_main_pump_kw: number;
+  ro_power_kw: number;
+  dist_power_kw: number;
+  total_power_kw: number;
+  unpriced_active_items_count: number;
+  unpriced_active_items: { id: number; item_name: string; category_code: string }[];
+  stale_items_count: number;
+  sec_kwh_m3?: number;
+  estimate_items_count?: number;
+  valid_until?: string;
+  is_expired?: boolean;
+  risk_tier?: string;
+  risk_reasons?: string[];
+  engineering_warnings?: string[];
+  missing_critical_params?: string[];
+  pdf_export_locked: boolean;
+}
+
+export interface Project {
+  id: number;
+  proposal_no: string;
+  client_name: string;
+  attn_name: string;
+  project_date: string;
+  system_type: "BWRO" | "SWRO";
+  capacity_m3_day: number;
+  raw_tds_ppm: number;
+  lab_params_json: Record<string, unknown>;
+  projection_params_json: Record<string, unknown>;
+  field_notes_json: Record<string, unknown>;
+  active_modules_json: Record<string, boolean>;
+  pricing_mode: "TIWA_ACTUAL" | "SDD_STANDARD";
+  markup_material: number;
+  markup_labor: number;
+  include_ppn: boolean;
+  summary_json: ProjectSummary;
+  narrative_json: Record<string, string>;
+  status: "DRAFT" | "READY" | "APPROVED";
+  valid_until?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  risk_tier?: "LOW" | "MEDIUM" | "HIGH" | string;
+  data_verified_by_engineer?: boolean;
+  is_reference: boolean;
+  created_at: string;
+  updated_at: string;
+  bom_items: ProjectBomItem[];
+  consistency_report?: ConsistencyReport | null;
+}
+
+export interface ConsistencyCheck {
+  code: string;
+  category: string;
+  severity: "CRITICAL" | "WARNING" | "PASS";
+  message: string;
+  field: string;
+}
+
+export interface ConsistencyReport {
+  overall_status: "PASS" | "WARN" | "FAIL";
+  critical_count: number;
+  warning_count: number;
+  passed_count: number;
+  checks: ConsistencyCheck[];
+}
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  full_name: string;
+  role: "ENGINEER" | "SALES" | "DIRECTOR" | "ADMIN" | string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CoPilotDiffItem {
+  action: string;
+  item_name: string;
+  old_value: string;
+  new_value: string;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  project_id: number | null;
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  detail_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface MarketplaceCandidate {
+  title: string;
+  price: number;
+  store_name: string;
+  location: string;
+  url: string;
+  source_domain: string;
+  is_anomaly: boolean;
+  anomaly_reason: string | null;
+  tier: number;
+  decision_confidence?: number | null;
+  relevance_score?: number;
+  is_reference_only?: boolean;
+}
+
+export interface MarketplaceSearchResponse {
+  query_used: string;
+  tier_used: number;
+  from_cache: boolean;
+  candidates: MarketplaceCandidate[];
+  or_equal_substitutes: MasterItem[];
+}
+
+export interface SettingsData {
+  llm_provider: string;
+  gemini_model: string;
+  gemini_decision_model: string;
+  openai_model: string;
+  has_gemini_api_key: boolean;
+  has_openai_api_key: boolean;
+  has_serper_api_key: boolean;
+  gemini_api_key_masked: string;
+  openai_api_key_masked: string;
+  serper_api_key_masked: string;
+  default_markup_material: number;
+  default_markup_labor: number;
+  ppn_rate: number;
+  approval_threshold_idr: number;
+  require_director_approval: boolean;
+  quote_validity_days: number;
+  min_gross_margin_pct: number;
+  price_max_age_days: number;
+  allow_external_llm_client_pii: boolean;
+}

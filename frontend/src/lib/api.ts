@@ -1,0 +1,173 @@
+import {
+  AuditLogEntry,
+  AuthUser,
+  CategoryBlock,
+  ConsistencyReport,
+  CoPilotDiffItem,
+  MarketplaceSearchResponse,
+  MasterItem,
+  Project,
+  SettingsData,
+} from "./types";
+
+const TOKEN_STORAGE_KEY = "tiwa_access_token";
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export function exportUrl(projectId: number, pathSuffix: string): string {
+  const token = getAuthToken();
+  const base = `/api/projects/${projectId}/export/${pathSuffix}`;
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+}
+
+async function req<T>(url: string, options?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options?.headers || {}),
+    },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("tiwa-auth-required"));
+    }
+    let msg = `HTTP ${res.status}`;
+    try {
+      const err = await res.json();
+      msg = err.detail || JSON.stringify(err);
+    } catch {
+      msg = await res.text();
+    }
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export function formatRp(val: number | undefined | null): string {
+  const num = Math.round(Number(val || 0));
+  return "Rp " + num.toLocaleString("id-ID");
+}
+
+export const api = {
+  login: (username: string, password: string) =>
+    req<{ access_token: string; token_type: string; user: AuthUser }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  me: () => req<AuthUser>("/api/auth/me"),
+  getCategories: () => req<CategoryBlock[]>("/api/catalog/categories"),
+  getCatalogItems: (q = "", categoryCode = "") => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (categoryCode) params.set("category_code", categoryCode);
+    return req<MasterItem[]>(`/api/catalog/items?${params.toString()}`);
+  },
+  updateCatalogItem: (id: number, payload: Partial<MasterItem>) =>
+    req<MasterItem>(`/api/catalog/items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  createCatalogItem: (payload: Record<string, unknown>) =>
+    req<MasterItem>("/api/catalog/items", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getProjects: () => req<Project[]>("/api/projects"),
+  getProject: (id: number | string) => req<Project>(`/api/projects/${id}`),
+  getConsistency: (id: number | string) => req<ConsistencyReport>(`/api/projects/${id}/consistency`),
+  getAuditLogs: (id: number | string) => req<AuditLogEntry[]>(`/api/projects/${id}/audit-logs`),
+  createProject: (payload: Record<string, unknown>) =>
+    req<Project>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
+  updateProject: (id: number, payload: Record<string, unknown>) =>
+    req<Project>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteProject: (id: number) =>
+    req<{ status: string }>(`/api/projects/${id}`, { method: "DELETE" }),
+  extractDocuments: (formData: FormData) =>
+    req<{ projection_params: Record<string, unknown> | null; lab_params: Record<string, unknown> | null }>(
+      "/api/projects/extract-documents",
+      { method: "POST", body: formData }
+    ),
+  extractSampleWave: (sampleKey: "finns" | "parewa") =>
+    req<Record<string, unknown>>(`/api/projects/sample-wave/${sampleKey}`),
+  extractSampleLab: () => req<Record<string, unknown>>("/api/projects/sample-lab"),
+  evaluateRules: (payload: Record<string, unknown>) =>
+    req<{
+      active_modules: Record<string, boolean>;
+      wetted_material: string;
+      reasons: string[];
+      engineering_warnings?: string[];
+      missing_critical_params?: string[];
+      recommended_filter_media?: {
+        module_key: string;
+        stage_name: string;
+        vessel_spec: string;
+        valve_type: string;
+        media_name: string;
+        estimated_qty: number;
+        unit: string;
+        trigger_reason: string;
+      }[];
+    }>("/api/projects/evaluate-rules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  addBomItem: (projectId: number, payload: Record<string, unknown>) =>
+    req<Project>(`/api/projects/${projectId}/bom`, { method: "POST", body: JSON.stringify(payload) }),
+  updateBomItem: (projectId: number, bomId: number, payload: Record<string, unknown>) =>
+    req<Project>(`/api/projects/${projectId}/bom/${bomId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteBomItem: (projectId: number, bomId: number) =>
+    req<Project>(`/api/projects/${projectId}/bom/${bomId}`, { method: "DELETE" }),
+  regenerateBom: (projectId: number) =>
+    req<Project>(`/api/projects/${projectId}/regenerate-bom`, { method: "POST" }),
+  runCopilot: (projectId: number, instruction: string, dryRun = false) =>
+    req<{
+      reply: string;
+      actions_applied: string[];
+      diff_items?: CoPilotDiffItem[];
+      requires_confirmation?: boolean;
+      project: Project;
+    }>(`/api/projects/${projectId}/copilot`, {
+      method: "POST",
+      body: JSON.stringify({ instruction, dry_run: dryRun }),
+    }),
+  approveProject: (projectId: number) =>
+    req<Project>(`/api/projects/${projectId}/approve`, { method: "POST" }),
+  searchMarketplace: (payload: {
+    query: string;
+    bom_item_id?: number;
+    material?: string;
+    size?: string;
+    relax_query?: boolean;
+  }) =>
+    req<MarketplaceSearchResponse>("/api/pricing/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  applyCandidate: (payload: Record<string, unknown>) =>
+    req<{ status: string; summary: Project["summary_json"] }>("/api/pricing/apply-candidate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSettings: () => req<SettingsData>("/api/settings"),
+  updateSettings: (payload: Record<string, unknown>) =>
+    req<SettingsData>("/api/settings", { method: "PUT", body: JSON.stringify(payload) }),
+};

@@ -1,0 +1,200 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-brand: #393691;
+  --color-stage: #151438;
+  --color-tile: #23215c;
+  --color-white: #ffffff;
+  --color-tint: #d7d6fa;
+  --color-surface: #ededfc;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #151438;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #393691;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px #d7d6fa;
+  }
+
+  input[type="number"],
+  table td {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* WCAG 1.4.11 non-text border contrast (5.75:1 on #ffffff) */
+input.border-slate-300,
+select.border-slate-300,
+textarea.border-slate-300,
+button.border-slate-300,
+a.border-slate-300,
+input.border-tiwa-border,
+select.border-tiwa-border,
+textarea.border-tiwa-border {
+  border-color: #626099;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Display recipes */
+.yuga-ribbon {
+  font-weight: 800;
+  font-size: clamp(64px, 11vw, 160px);
+  line-height: 0.82;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+}
+
+.yuga-statement {
+  font-weight: 800;
+  font-size: clamp(36px, 6.8vw, 102px);
+  line-height: 0.82;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+}
+
+.yuga-statement-inner {
+  font-weight: 800;
+  font-size: clamp(30px, 4.4vw, 64px);
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  font-feature-settings: "calt" 0, "liga" 0, "ordn", "salt", "ss01", "ss02", "ss03";
+}
+
+.yuga-manifesto {
+  font-weight: 800;
+  font-size: clamp(24px, 3.6vw, 52px);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+/* TiWA 51px pill buttons (90px radius, invert #393691 <-> #ffffff on hover) */
+.yuga-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 51px;
+  padding: 0 22px;
+  border-radius: 90px;
+  border: 2px solid #393691;
+  background-color: #393691;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.yuga-pill:hover:not(:disabled) {
+  background-color: #ffffff;
+  color: #393691;
+}
+
+.yuga-pill-inverse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 51px;
+  padding: 0 22px;
+  border-radius: 90px;
+  border: 2px solid #ffffff;
+  background-color: #ffffff;
+  color: #393691;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.yuga-pill-inverse:hover:not(:disabled) {
+  background-color: #393691;
+  color: #ffffff;
+}
+
+.yuga-pill-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 51px;
+  padding: 0 22px;
+  border-radius: 90px;
+  border: 2px solid #393691;
+  background-color: #ffffff;
+  color: #393691;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.yuga-pill-outline:hover:not(:disabled) {
+  background-color: #393691;
+  color: #ffffff;
+}
+
+.yuga-link-fade {
+  transition: opacity 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.yuga-link-fade:hover {
+  opacity: 0.65;
+}
+
+@keyframes flashConfirm {
+  0% {
+    background-color: #d7d6fa;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-flash-confirm {
+    animation: flashConfirm 650ms ease-out;
+  }
+}
