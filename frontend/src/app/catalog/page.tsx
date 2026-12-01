@@ -286,7 +286,7 @@ export default function CatalogPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="Cari nama komponen, kode SKU, atau alias..."
+              placeholder="Cari komponen, SKU, atau alias"
               className="w-full h-10 pl-10 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[14px] bg-white text-[#0F172A] placeholder:text-[#64748B]"
             />
             {q && (
@@ -447,7 +447,7 @@ export default function CatalogPage() {
               : "Belum ada SKU di kategori ini"}
           </p>
           <p className="mt-1.5 max-w-[44ch] text-[14px] text-[#475569]">
-            Sesuaikan kata kunci, pilih kategori lain, atau tambahkan komponen baru ke katalog master.
+            Ubah pencarian, pilih kategori lain, atau tambah SKU.
           </p>
           {hasActiveFilter && (
             <button

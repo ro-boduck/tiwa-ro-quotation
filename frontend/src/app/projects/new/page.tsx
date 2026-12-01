@@ -759,8 +759,8 @@ export default function NewProjectPage() {
                 name="projectionFile"
                 accept=".pdf,.xlsx,.xlsm"
                 title="Summary WAVE"
-                description="Isi debit, recovery, tekanan & membran otomatis"
-                hint="Tarik file .pdf atau .xlsx ke sini"
+                description="Debit, recovery, tekanan, dan membran"
+                hint=".pdf, .xlsx, .xlsm"
                 feedback={waveFeedback}
                 onFileSelected={(f) => handleFileExtract(f, null)}
                 onClear={() => setWaveFeedback(IDLE_UPLOAD)}
@@ -770,8 +770,8 @@ export default function NewProjectPage() {
                 name="labFile"
                 accept=".pdf,.png,.jpg,.jpeg"
                 title="Hasil Uji Lab Air"
-                description="Ekstrak parameter kimia air baku otomatis"
-                hint="Tarik file .pdf, .png, atau .jpg ke sini"
+                description="TDS, turbidity, klorin, pH, besi, dan mangan"
+                hint=".pdf, .png, .jpg"
                 feedback={labFeedback}
                 onFileSelected={(f) => handleFileExtract(null, f)}
                 onClear={() => setLabFeedback(IDLE_UPLOAD)}
@@ -1069,7 +1069,6 @@ export default function NewProjectPage() {
                   id="cl-ion"
                   name="chloridePpm"
                   type="number"
-                  placeholder="Perlu diisi"
                   value={chloridePpm}
                   onChange={(e) =>
                     setChloridePpm(
@@ -1094,7 +1093,6 @@ export default function NewProjectPage() {
                   name="silicaPpm"
                   type="number"
                   step="0.1"
-                  placeholder="Perlu diisi"
                   value={silicaPpm}
                   onChange={(e) =>
                     setSilicaPpm(
@@ -1119,7 +1117,6 @@ export default function NewProjectPage() {
                   name="sdiVal"
                   type="number"
                   step="0.1"
-                  placeholder="Perlu diisi"
                   value={sdiVal}
                   onChange={(e) =>
                     setSdiVal(

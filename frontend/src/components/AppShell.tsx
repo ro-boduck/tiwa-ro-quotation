@@ -163,7 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           }`}
         >
           <div>
-            <div className="h-16 px-5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
+            <div className="h-16 px-4 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
               <Link
                 href="/"
                 onClick={() => setSidebarOpen(false)}
@@ -185,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <nav aria-label="Menu utama" className="px-3 py-4 flex flex-col gap-1">
+            <nav aria-label="Menu utama" className="px-2 py-4 flex flex-col gap-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -198,7 +198,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     onClick={() => setSidebarOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[8px] text-[13.5px] transition-colors ${
+                    className={`flex items-center gap-2.5 min-h-[40px] px-2 rounded-[8px] text-[13.5px] transition-colors ${
                       active
                         ? "bg-[#EEF2FF] text-[#3B3E95] font-semibold"
                         : "text-[#475569] font-medium hover:bg-[#F1F5F9] hover:text-[#0F172A]"
@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="block text-[13px] font-semibold text-[#0F172A] leading-tight truncate">
                       {user.username}
                     </span>
-                    <span className="block text-[12px] text-[#64748B] leading-tight truncate">
+                    <span className="block text-[13px] text-[#64748B] leading-tight truncate">
                       {roleLabel}
                     </span>
                   </span>
@@ -294,8 +294,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </div>
 
-              <p className="text-[12.5px] text-[#475569] leading-relaxed">
-                Akses API dilindungi kontrol peran RBAC (Engineer, Sales, Director, Admin).
+              <p className="text-[13px] text-[#475569] leading-relaxed">
+                Masuk untuk mengakses proyek dan katalog.
               </p>
 
               <div className="flex flex-wrap gap-1.5">

@@ -66,16 +66,14 @@ export function UploadDropzone({
         ? "Terunggah"
         : feedback.status === "error"
           ? "Gagal"
-          : "Opsional";
+          : null;
 
   const statusColor =
     feedback.status === "processing"
       ? "text-[#B45309]"
       : feedback.status === "uploaded"
         ? "text-[#15803D]"
-        : feedback.status === "error"
-          ? "text-[#B91C1C]"
-          : "text-[#64748B]";
+        : "text-[#B91C1C]";
 
   return (
     <div
@@ -97,20 +95,22 @@ export function UploadDropzone({
           <div className="text-[14px] font-semibold text-[#0F172A]">{title}</div>
           <div className="text-[13px] text-[#475569] mt-0.5">{description}</div>
         </div>
-        <span
-          className={`inline-flex items-center gap-1 text-[13px] font-medium shrink-0 ${statusColor}`}
-        >
-          {feedback.status === "processing" && (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-          )}
-          {feedback.status === "uploaded" && (
-            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          {feedback.status === "error" && (
-            <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          <span>{statusText}</span>
-        </span>
+        {statusText && (
+          <span
+            className={`inline-flex items-center gap-1 text-[13px] font-medium shrink-0 ${statusColor}`}
+          >
+            {feedback.status === "processing" && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            )}
+            {feedback.status === "uploaded" && (
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            {feedback.status === "error" && (
+              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{statusText}</span>
+          </span>
+        )}
       </div>
 
       {feedback.status === "error" && feedback.detail && (
@@ -307,8 +307,7 @@ export function TelemetryRail({
             />
             <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[13px] text-[#64748B] tabular-nums">
-            <span>0 m/h</span>
+          <div className="mt-1.5 flex items-center justify-end text-[13px] text-[#64748B] tabular-nums">
             <span>Batas 15 m/h</span>
           </div>
         </div>
@@ -373,7 +372,7 @@ export function TelemetryRail({
             </ul>
           </div>
         ) : (
-          <div className="border-l-2 border-[#16A34A] bg-[#F0FDF4] px-3.5 py-2.5 text-[13px] font-medium text-[#15803D]">
+          <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-[13px] font-medium text-[#15803D]">
             Seluruh parameter berada dalam batas aman.
           </div>
         )}

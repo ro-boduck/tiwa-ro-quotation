@@ -13,12 +13,8 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Search,
-  ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
-  Wrench,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
@@ -56,29 +52,24 @@ type RagChatTurn = {
 const QUICK_PILLS: Array<{
   label: string;
   prompt: string;
-  icon: "search" | "shield" | "wrench" | "sparkles";
 }> = [
   {
     label: "Batas Klorin & SMBS",
     prompt: "Berapa batas klorin bebas & dosis SMBS untuk deklorinasi?",
-    icon: "shield",
   },
   {
     label: "Spesifikasi BW30",
     prompt:
       "Spesifikasi & batas tekanan maksimal membran BW30 PRO-400 + part number coupler?",
-    icon: "search",
   },
   {
     label: "Material SS904L",
     prompt: "Kapan material pipa harus naik dari SS316L ke SS904L / 254SMO?",
-    icon: "wrench",
   },
   {
     label: "Prosedur CIP & SDI",
     prompt:
       "Prosedur CIP untuk kerak kalsium karbonat, silika, dan biofouling serta batas maksimum SDI?",
-    icon: "sparkles",
   },
 ];
 
@@ -205,19 +196,6 @@ function CopyActionButton({
       </span>
     </span>
   );
-}
-
-function QuickPillIcon({ name }: { name: "search" | "shield" | "wrench" | "sparkles" }) {
-  if (name === "shield") {
-    return <ShieldCheck className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
-  }
-  if (name === "wrench") {
-    return <Wrench className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
-  }
-  if (name === "sparkles") {
-    return <Sparkles className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
-  }
-  return <Search className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
 }
 
 export function RagAssistantPanel({ project }: { project?: Project | null }) {
@@ -804,7 +782,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
               Asisten Teknis DuPont FilmTec™
             </h2>
             <p className="mt-2.5 max-w-[50ch] text-[14px] leading-relaxed text-[#475569]">
-              Tanyakan batas operasi membran, dosis bahan kimia, prosedur CIP, atau dimensi elemen RO dengan sitasi IEEE.
+              Tanyakan batas operasi membran, dosis kimia, prosedur CIP, atau dimensi elemen RO.
             </p>
 
             <div className="w-full mt-7 text-left">
@@ -830,9 +808,8 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                   key={pill.label}
                   type="button"
                   onClick={() => runQuery(pill.prompt)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-[13px] font-medium text-[#334155] hover:border-[#3B3E95] hover:bg-[#EEF2FF] hover:text-[#3B3E95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150"
+                  className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-[13px] font-medium text-[#334155] hover:border-[#3B3E95] hover:bg-[#EEF2FF] hover:text-[#3B3E95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150"
                 >
-                  <QuickPillIcon name={pill.icon} />
                   <span>{pill.label}</span>
                 </button>
               ))}
@@ -1118,7 +1095,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                                           id={`ref-${turn.id}-${idx + 1}`}
                                           className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed transition-colors duration-150 ${
                                             isHighlighted
-                                              ? "border-[#CBD5E1] border-l-2 border-l-[#3B3E95] bg-[#EEF2FF]/45"
+                                              ? "border-[#3B3E95] bg-[#EEF2FF]/50"
                                               : "border-[#E2E8F0] bg-white"
                                           }`}
                                         >
