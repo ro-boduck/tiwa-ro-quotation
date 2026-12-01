@@ -70,17 +70,17 @@ CATEGORY_KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("09_MEMBRANE_HOUSING", ("membrane", "membran", "bw30", "sw30", "filmtec", "ro housing", "pressure vessel", "codeline", "end cap")),
     ("08_HOUSING_CARTRIDGE", ("cartridge", "spun", "pp sediment", "string wound", "housing filter", "bag filter", "big blue")),
     ("11_FRP_MEDIA", ("frp", "pentair", "structural", "silica", "activated carbon", "karbon aktif", "haycarb", "manganese", "ferrolite", "resin", "cation", "anion", "media filter", "gravel", "multiport", "runxin")),
+    ("12_CHEMICAL_DOSING", ("chemical dosing", "dosing pump", "dosing tank", "dosing", "antiscalant", "chlorine", "klorin", "smbs", "metabisulfite", "remineral", "naoh", "hcl", "citric", "chemical", "koagulan", "pulsafeeder", "seko", "prominent")),
     ("10_POMPA_MOTOR", ("pompa", "pump", "grundfos", "ebara", "cnp", "lowara", "high pressure", "hpp", "feed pump", "distribution pump", "booster pump", "submersible")),
-    ("12_CHEMICAL_DOSING", ("dosing", "antiscalant", "chlorine", "klorin", "smbs", "metabisulfite", "remineral", "naoh", "hcl", "citric", "chemical", "koagulan", "dosing tank", "pulsafeeder", "seko", "prominent")),
     ("13_CIP_SYSTEM", ("cip", "cleaning in place", "cleaning tank", "flush tank")),
     ("14_UV_STERILIZER", ("uv", "ultraviolet", "sterilizer", "avr", "stabilizer", "lamp", "quartz sleeve")),
-    ("15_INSTRUMENT_VALVE", ("valve", "ball valve", "butterfly", "check valve", "solenoid", "motorized", "gauge", "pressure gauge", "flow meter", "rotameter", "tds meter", "conductivity", "orp", "ph meter", "transmitter", "sensor", "switch")),
     ("07_KABEL_PANEL", ("panel", "plc", "siemens", "logo!", "vfd", "inverter", "schneider", "contactor", "mcb", "kabel", "cable", "relay", "lampu indikator")),
     ("06_PRODUCT_TANK", ("product tank", "toren", "tangki air", "tandon", "penguin", "stainless tank", "floating switch", "pelampung")),
     ("05_MATERIAL_PPR_HPP", ("ppr", "victaulic", "coupling", "flange pn16", "pn25", "pn40", "ss304 pipe")),
     ("03_PERMEATE_SS316", ("ss316", "ss 316", "permeate", "sanitary", "ferrule", "tri-clamp")),
-    ("04_INSTALASI_DISTRIBUSI", ("distribusi", "distribution", "hidrofor", "pressure tank")),
     ("02_PIPA_PVC", ("pvc", "rucika", "wavin", "elbow", "tee", "socket", "watermur", "union", "flange pvc", "lem pvc")),
+    ("15_INSTRUMENT_VALVE", ("motorized valve", "solenoid", "ball valve", "butterfly", "check valve", "valve", "pressure gauge", "gauge", "flow meter", "rotameter", "tds meter", "conductivity", "orp", "ph meter", "transmitter", "sensor", "switch")),
+    ("04_INSTALASI_DISTRIBUSI", ("distribusi", "distribution", "hidrofor", "pressure tank")),
     ("01_SKID", ("skid", "frame", "rangka", "hollow", "unp", "baseplate", "bracket")),
     ("16_CAT_OZONE_LAIN_LABOR", ("ozone", "ozon", "jotun", "cat", "paint", "tenaga kerja", "jasa", "install", "mobilisasi", "commissioning", "labor")),
 )
@@ -177,7 +177,7 @@ def infer_category_code(
             return rc, False
         rc_low = rc.lower()
         for blk in CATEGORY_BLOCKS:
-            if rc_low in blk["code"].lower() or rc_low in blk["name"].lower():
+            if rc_low == blk["code"].lower() or rc_low == blk["name"].lower():
                 return blk["code"], False
         for code, keywords in CATEGORY_KEYWORD_RULES:
             if any(kw in rc_low for kw in keywords):

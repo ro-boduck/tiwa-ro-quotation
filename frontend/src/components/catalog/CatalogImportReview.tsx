@@ -155,7 +155,7 @@ export function CatalogImportReview({
   const extractorLabel = EXTRACTOR_LABELS[preview.extractor_mode] || preview.extractor_mode;
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#FFFFFF]">
+    <div className="flex flex-col min-h-[100dvh] lg:h-[100dvh] bg-[#FFFFFF]">
       <WorkspaceTopbar
         title="Review Impor Katalog"
         leftExtra={
@@ -177,7 +177,9 @@ export function CatalogImportReview({
             className="tiwa-secondary-btn min-h-[38px] px-3 sm:px-4"
           >
             <Upload className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-            <span>Unggah Ulang</span>
+            <span>
+              Unggah<span className="hidden sm:inline"> Ulang</span>
+            </span>
           </button>
         }
       />
@@ -458,7 +460,7 @@ export function CatalogImportReview({
                               title={row.raw_excerpt || row.source_ref}
                               className="text-[#64748B] truncate max-w-[260px]"
                             >
-                              · {row.source_ref}
+                              {row.source_ref}
                             </span>
                           )}
                         </div>
@@ -552,7 +554,7 @@ export function CatalogImportReview({
       )}
 
       {/* Pinned Confirmation Footer */}
-      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 md:px-8 py-3.5 shrink-0 flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 z-20 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 md:px-8 py-3.5 shrink-0 flex flex-wrap items-center justify-between gap-3">
         <div className="text-[13px] text-[#475569] tabular-nums">
           <strong className="font-semibold text-[#0F172A]">
             {counts.selectedRows.length} item dipilih
