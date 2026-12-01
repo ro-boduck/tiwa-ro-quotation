@@ -6,10 +6,17 @@ import {
   ChevronUp,
   Loader2,
   RotateCcw,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Project, RagQueryResponse, RagStatsResponse } from "@/lib/types";
+import {
+  Project,
+  RagDocumentMeta,
+  RagQueryResponse,
+  RagStatsResponse,
+  RagUploadStatusResponse,
+} from "@/lib/types";
 import { useWorkspaceShell } from "./AppShell";
 import {
   BranchingReasoningChatInput,
@@ -58,20 +65,34 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   const [uploading, setUploading] = useState(false);
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+  const [uploadJob, setUploadJob] = useState<RagUploadStatusResponse | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const [reducedMotion, setReducedMotion] = useState(true);
 
   const runIdRef = useRef(0);
   const timersRef = useRef<number[]>([]);
+  const pollTimerRef = useRef<number | null>(null);
+  const pollRunIdRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   const clearTimers = () => {
     timersRef.current.forEach((timer) => window.clearTimeout(timer));
     timersRef.current = [];
   };
 
+  const clearPollTimer = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
   const loadStats = () => {
     api
       .ragStats()
-      .then(setStats)
+      .then((data) => {
+        if (isMountedRef.current) setStats(data);
+      })
       .catch(() => undefined);
   };
 
@@ -84,12 +105,15 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     loadStats();
     const onAuthChanged = () => loadStats();
     window.addEventListener("tiwa-auth-changed", onAuthChanged);
     return () => {
+      isMountedRef.current = false;
       window.removeEventListener("tiwa-auth-changed", onAuthChanged);
       clearTimers();
+      clearPollTimer();
     };
   }, []);
 
@@ -193,24 +217,126 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
     setQuery(defaultQuery);
   };
 
+  const startUploadPolling = (jobId: string, docTitle: string, totalPages: number) => {
+    clearPollTimer();
+    const activePollId = ++pollRunIdRef.current;
+    let consecutiveErrors = 0;
+
+    const pollOnce = async () => {
+      if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
+      try {
+        const st = await api.ragUploadStatus(jobId);
+        if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
+        consecutiveErrors = 0;
+        setUploadJob(st);
+
+        if (st.status === "ready") {
+          if (st.error_message) {
+            setUploadMsg(
+              `"${docTitle}" terindeks FTS5 (${st.total_chunks} chunk, ${st.embedded_chunks}/${st.total_chunks} vektor). ${st.error_message}`
+            );
+          } else {
+            setUploadMsg(
+              `Berhasil mengindeks "${docTitle}" (${totalPages} halaman, ${st.total_chunks} chunk, ${st.embedded_chunks}/${st.total_chunks} vektor).`
+            );
+          }
+          loadStats();
+          return;
+        }
+
+        if (st.status === "failed") {
+          setUploadMsg(null);
+          setError(
+            st.error_message ||
+              `Embedding vektor gagal untuk "${docTitle}". Pencarian teks FTS5 tetap tersedia.`
+          );
+          loadStats();
+          return;
+        }
+
+        setUploadMsg(
+          `"${docTitle}" terindeks (${st.total_chunks} chunk FTS5). Memproses vektor: ${st.embedded_chunks}/${st.total_chunks}...`
+        );
+        pollTimerRef.current = window.setTimeout(pollOnce, 1500);
+      } catch {
+        if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors < 3) {
+          pollTimerRef.current = window.setTimeout(pollOnce, 1500);
+        } else {
+          setUploadMsg(
+            `"${docTitle}" sudah terindeks untuk pencarian FTS5. Status embedding latar belakang tidak dapat dimuat ulang.`
+          );
+        }
+      }
+    };
+
+    pollTimerRef.current = window.setTimeout(pollOnce, 1500);
+  };
+
   const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    clearPollTimer();
+    pollRunIdRef.current += 1;
     setUploading(true);
     setUploadMsg(null);
+    setUploadJob(null);
     setError(null);
     try {
-      const meta = await api.ragUpload(file, uploadTitle.trim() || undefined);
+      const res = await api.ragUpload(file, uploadTitle.trim() || undefined);
+      if (!isMountedRef.current) return;
       setUploadTitle("");
-      setUploadMsg(
-        `Berhasil mengindeks "${meta.doc_title}" (${meta.total_pages} halaman → ${meta.chunk_count} chunk).`
-      );
       loadStats();
+      if (res.job_id && res.status !== "ready") {
+        setUploadJob({
+          job_id: res.job_id,
+          doc_id: res.doc_id,
+          filename: res.doc_title,
+          status: res.status,
+          total_chunks: res.chunk_count,
+          embedded_chunks: 0,
+          error_message: null,
+          updated_at: null,
+        });
+        setUploadMsg(
+          `"${res.doc_title}" terindeks (${res.total_pages} halaman, ${res.chunk_count} chunk). Memproses embedding vektor...`
+        );
+        startUploadPolling(res.job_id, res.doc_title, res.total_pages);
+      } else {
+        setUploadMsg(
+          `Berhasil mengindeks "${res.doc_title}" (${res.total_pages} halaman, ${res.chunk_count} chunk).`
+        );
+      }
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       setError(err instanceof Error ? err.message : "Gagal mengunggah PDF RAG");
     } finally {
-      setUploading(false);
+      if (isMountedRef.current) {
+        setUploading(false);
+      }
       e.target.value = "";
+    }
+  };
+
+  const handleDeleteDoc = async (doc: RagDocumentMeta) => {
+    setDeletingDocId(doc.doc_id);
+    setError(null);
+    try {
+      await api.ragDelete(doc.doc_id);
+      if (!isMountedRef.current) return;
+      if (docIdFilter === doc.doc_id) {
+        setDocIdFilter("");
+      }
+      setUploadMsg(`Dokumen "${doc.doc_title}" telah dihapus dari indeks.`);
+      loadStats();
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      setError(err instanceof Error ? err.message : "Gagal menghapus dokumen RAG");
+    } finally {
+      if (isMountedRef.current) {
+        setDeletingDocId(null);
+      }
     }
   };
 
@@ -233,7 +359,16 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
           <div className="min-w-0">
             <h2 className="tiwa-card-title">Asisten teknis DuPont FilmTec™</h2>
             <p className="text-[12.5px] text-[#64748B]">
-              Sumber: Manual 45-D01504-en dan PDS BW30 PRO-400 (45-D03742-en).
+              Sumber: Manual 45-D01504-en dan PDS BW30 PRO-400 (45-D03742-en)
+              {typeof stats?.embed_quota_remaining_rpd === "number" && (
+                <>
+                  {" · "}
+                  <span className="mono-num">
+                    Sisa kuota embedding: {stats.embed_quota_remaining_rpd}/
+                    {stats.embed_quota_limit_rpd ?? 900} RPD
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -277,7 +412,25 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                     Form {doc.form_no} · {doc.revision || "PDS"} · {doc.total_pages} hal
                   </div>
                 </div>
-                <span className="status-pill is-draft shrink-0">{doc.chunk_count} chunk</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="status-pill is-draft shrink-0">{doc.chunk_count} chunk</span>
+                  {canUpload && doc.source_type === "custom" && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDoc(doc)}
+                      disabled={deletingDocId === doc.doc_id}
+                      aria-label={`Hapus dokumen ${doc.doc_title}`}
+                      title={`Hapus dokumen ${doc.doc_title}`}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-[8px] border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#FECACA] hover:bg-[#FEE2E2] hover:text-[#B91C1C] transition-colors disabled:opacity-50"
+                    >
+                      {deletingDocId === doc.doc_id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -461,6 +614,40 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
               />
             </label>
           </div>
+          {uploadJob &&
+            (uploadJob.status === "queued" ||
+              uploadJob.status === "parsing" ||
+              uploadJob.status === "embedding") && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[12px] text-[#475569] mono-num">
+                  <span>
+                    {uploadJob.status === "queued"
+                      ? "Menunggu antrean embedding vektor"
+                      : "Mengindeks embedding vektor"}
+                  </span>
+                  <span>
+                    {uploadJob.embedded_chunks}/{uploadJob.total_chunks} chunk
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                  <div
+                    className="h-full bg-[#3B3E95] transition-all duration-300"
+                    style={{
+                      width: `${
+                        uploadJob.total_chunks > 0
+                          ? Math.min(
+                              100,
+                              Math.round(
+                                (uploadJob.embedded_chunks / uploadJob.total_chunks) * 100
+                              )
+                            )
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           {uploadMsg && (
             <div className="px-3.5 py-2.5 rounded-[8px] border border-[#86EFAC] bg-[#DCFCE7] text-[#15803D] text-[12.5px]">
               {uploadMsg}

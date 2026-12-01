@@ -31,12 +31,18 @@ def get_settings(_user: User = Depends(get_current_user)) -> dict[str, Any]:
         "gemini_model": s.gemini_model,
         "gemini_decision_model": s.gemini_decision_model,
         "openai_model": s.openai_model,
+        "rag_main_model": s.rag_main_model,
+        "rag_decider_model": s.rag_decider_model,
+        "rag_embed_model": s.rag_embed_model,
+        "rag_enable_reranker": s.rag_enable_reranker,
         "has_gemini_api_key": bool(s.gemini_api_key),
         "has_openai_api_key": bool(s.openai_api_key),
         "has_serper_api_key": bool(s.serper_api_key),
+        "has_openrouter_api_key": bool(s.openrouter_api_key),
         "gemini_api_key_masked": _mask(s.gemini_api_key),
         "openai_api_key_masked": _mask(s.openai_api_key),
         "serper_api_key_masked": _mask(s.serper_api_key),
+        "openrouter_api_key_masked": _mask(s.openrouter_api_key),
         "default_markup_material": s.default_markup_material,
         "default_markup_labor": s.default_markup_labor,
         "ppn_rate": s.ppn_rate,
@@ -57,7 +63,7 @@ def update_settings(
 ) -> dict[str, Any]:
     updates = payload.model_dump(exclude_unset=True)
     # Ignore empty string overwrites on keys if user did not change masked input
-    for key_field in ("gemini_api_key", "openai_api_key", "serper_api_key"):
+    for key_field in ("gemini_api_key", "openai_api_key", "serper_api_key", "openrouter_api_key"):
         if key_field in updates and updates[key_field] == "__KEEP__":
             del updates[key_field]
     save_settings(updates)

@@ -194,12 +194,18 @@ export interface SettingsData {
   gemini_model: string;
   gemini_decision_model: string;
   openai_model: string;
+  rag_main_model?: string;
+  rag_decider_model?: string;
+  rag_embed_model?: string;
+  rag_enable_reranker?: boolean;
   has_gemini_api_key: boolean;
   has_openai_api_key: boolean;
   has_serper_api_key: boolean;
+  has_openrouter_api_key?: boolean;
   gemini_api_key_masked: string;
   openai_api_key_masked: string;
   serper_api_key_masked: string;
+  openrouter_api_key_masked?: string;
   default_markup_material: number;
   default_markup_labor: number;
   ppn_rate: number;
@@ -218,6 +224,7 @@ export interface RagDocumentMeta {
   revision: string;
   total_pages: number;
   chunk_count: number;
+  source_type?: "builtin" | "custom" | string;
 }
 
 export interface RagSourceChunk {
@@ -238,6 +245,36 @@ export interface RagStatsResponse {
   total_documents: number;
   total_chunks: number;
   documents: RagDocumentMeta[];
+  embed_quota_remaining_rpd?: number | null;
+  embed_quota_limit_rpd?: number;
+}
+
+export interface RagUploadJobResponse {
+  job_id: string;
+  status: "queued" | "parsing" | "embedding" | "ready" | "failed" | string;
+  doc_id: string;
+  doc_title: string;
+  form_no: string;
+  revision: string;
+  total_pages: number;
+  chunk_count: number;
+  source_type: string;
+}
+
+export interface RagUploadStatusResponse {
+  job_id: string;
+  doc_id: string | null;
+  filename: string;
+  status: "queued" | "parsing" | "embedding" | "ready" | "failed" | string;
+  total_chunks: number;
+  embedded_chunks: number;
+  error_message: string | null;
+  updated_at: string | null;
+}
+
+export interface RagDeleteResponse {
+  deleted: boolean;
+  doc_id: string;
 }
 
 export interface RagQueryResponse {

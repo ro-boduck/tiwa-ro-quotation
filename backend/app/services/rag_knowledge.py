@@ -1,30 +1,84 @@
 """DuPont FilmTec™ Retrieval-Augmented Generation (RAG) Knowledge Service.
 
 Provides:
-- Zero-bloat BM25 + bilingual (ID/EN) RO domain synonym hybrid retrieval over
-  DuPont FilmTec™ Technical Manual (Form No. 45-D01504-en, Rev. 17) &
-  BW30 PRO-400 PDS (Form No. 45-D03742-en, Rev. 4), plus custom uploaded PDFs.
+- SQLite FTS5 BM25 + sqlite-vec cosine KNN + Reciprocal Rank Fusion (RRF) +
+  bilingual (ID/EN) RO domain synonym hybrid retrieval over DuPont FilmTec™
+  Technical Manual (Form No. 45-D01504-en, Rev. 17) & BW30 PRO-400 PDS
+  (Form No. 45-D03742-en, Rev. 4), plus custom uploaded PDFs.
+- Dynamic metadata boost (1.35x) on membrane models, part numbers, and form numbers,
+  plus optional local reranking via `rag_reranker.rerank_hits`.
 - Grounded Q&A synthesis with Gemini/OpenAI (strictly citing Form No., Section, Page)
   and deterministic extractive engineering summary fallback when offline.
 - Project-context citation helper for decision rules & proposal narratives.
 """
 from __future__ import annotations
 
+import hashlib
 import json
-import math
+import logging
 import re
 import uuid
-from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pymupdf
 
-from app.config import BASE_DIR, DATA_DIR, load_settings
+from app.config import BASE_DIR, DATA_DIR, RAG_DB_PATH, load_settings
+from app.services import rag_decider, rag_guardrails
 from app.services.extractor_llm import call_llm_json
+from app.services.rag_db import (
+    RagDatabase,
+    compute_content_hash,
+    detect_has_table,
+    extract_membrane_models,
+    extract_part_numbers,
+)
+from app.services.rag_decider import build_project_anomaly_context, decide_rag_strategy
+from app.services.rag_guardrails import verify_and_clean_citations
+from app.services.rag_reranker import rerank_hits
+
+logger = logging.getLogger(__name__)
+
+OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS = 35.0
+
+_ORIG_DECIDE_RAG_STRATEGY = decide_rag_strategy
+_ORIG_BUILD_PROJECT_ANOMALY_CONTEXT = build_project_anomaly_context
+_ORIG_VERIFY_AND_CLEAN_CITATIONS = verify_and_clean_citations
+
+_ID_TO_EN_HINTS: dict[str, tuple[str, ...]] = {
+    "kapur": ("hardness", "calcium", "caco3"),
+    "sadah": ("hardness", "calcium", "caco3"),
+    "kesadahan": ("hardness", "calcium", "caco3"),
+    "klorin": ("chlorine", "dechlorination", "smbs"),
+    "karbon": ("carbon", "activated", "dechlorination"),
+    "silika": ("silica", "sio2", "scaling"),
+    "besi": ("iron", "ferric", "fouling"),
+    "mangan": ("manganese", "greensand", "fouling"),
+    "kerak": ("scaling", "scale", "antiscalant"),
+    "cuci": ("cleaning", "cip"),
+    "bakteri": ("biofouling", "bacteria"),
+    "tekanan": ("pressure", "bar", "psi"),
+    "suhu": ("temperature", "celsius"),
+    "korosi": ("corrosion", "stainless", "904l"),
+    "pipa": ("piping", "stainless"),
+    "membran": ("membrane", "element"),
+    "kopling": ("coupler", "interconnector", "313198"),
+    "kekeruhan": ("turbidity", "ntu", "sdi"),
+    "pasir": ("sand", "multimedia", "filtration"),
+    "awet": ("preservative", "preservation", "storage"),
+    "simpan": ("storage", "preservation"),
+    "rejeksi": ("rejection", "salt"),
+    "laut": ("seawater", "swro"),
+    "payau": ("brackish", "bwro"),
+    "batas": ("limit", "maximum", "operating"),
+}
 
 BUILTIN_INDEX_PATH = BASE_DIR / "assets" / "knowledge" / "filmtec_rag_index.json"
-CUSTOM_INDEX_PATH = DATA_DIR / "rag_custom_chunks.json"
+_DEFAULT_CUSTOM_INDEX_PATH = DATA_DIR / "rag_custom_chunks.json"
+CUSTOM_INDEX_PATH = _DEFAULT_CUSTOM_INDEX_PATH
 
 STOPWORDS = {
     "the", "and", "for", "that", "with", "this", "from", "are", "was", "were",
@@ -86,19 +140,48 @@ RO_SYNONYM_MAP: dict[str, tuple[str, ...]] = {
 _SECTION_RE = re.compile(r"^(\d+(?:\.\d+){0,3})\s+([A-Z][^\n]{2,110})$")
 
 
+def _build_fts_or_query(base_tokens: list[str], expanded_tokens: list[str]) -> str:
+    """Construct a safe quoted SQLite FTS5 OR expression from query tokens."""
+    seen: set[str] = set()
+    clauses: list[str] = []
+    for raw in (*base_tokens, *expanded_tokens):
+        tok = raw.strip()
+        if not tok or tok in seen:
+            continue
+        seen.add(tok)
+        safe = tok.replace('"', "")
+        if not safe:
+            continue
+        clauses.append(f'"{safe}"')
+        if len(clauses) >= 48:
+            break
+    return " OR ".join(clauses)
+
+
 class _KnowledgeStore:
-    def __init__(self) -> None:
-        self._signature: tuple[float, float] | None = None
-        self.documents: list[dict[str, Any]] = []
-        self.chunks: list[dict[str, Any]] = []
-        self._chunk_tokens: list[Counter[str]] = []
-        self._chunk_lengths: list[int] = []
-        self._df: Counter[str] = Counter()
-        self._avgdl: float = 1.0
+    """SQLite FTS5 + sqlite-vec backed knowledge retrieval store."""
+
+    def __init__(
+        self,
+        db_path: Path | None = None,
+        *,
+        db: RagDatabase | None = None,
+        seed_builtin: bool | None = None,
+        embed_query_fn: Callable[..., list[float] | None] | None = None,
+    ) -> None:
+        self._db_path_override = Path(db_path) if db_path is not None else None
+        self._db: RagDatabase | None = db
+        self._active_db_path: Path | None = db.db_path if db is not None else None
+        self._signature: tuple[Path, float, float] | None = None
+        self._seed_builtin: bool = (
+            (db_path is None and db is None)
+            if seed_builtin is None
+            else bool(seed_builtin)
+        )
+        self._embed_query_fn: Callable[..., list[float] | None] | None = embed_query_fn
 
     def _tokenize(self, text: str) -> list[str]:
-        normalized = text.lower().replace("pro-400", "pro400 pro 400")
-        raw_tokens = re.findall(r"[a-z0-9][a-z0-9.\-_/]*", normalized)
+        raw_tokens = re.findall(r"[a-z0-9][a-z0-9.\-_/]*", text.lower())
         tokens: list[str] = []
         for tok in raw_tokens:
             clean = tok.strip("._-/")
@@ -107,62 +190,70 @@ class _KnowledgeStore:
             if clean in STOPWORDS:
                 continue
             tokens.append(clean)
+            if clean == "pro-400":
+                tokens.append("pro400")
+            elif clean == "pro400":
+                tokens.append("pro-400")
             if "." in clean or "-" in clean or "/" in clean:
                 for sub in re.split(r"[.\-/]+", clean):
-                    if sub and len(sub) > 1 and sub not in STOPWORDS:
+                    if not sub or sub in STOPWORDS:
+                        continue
+                    if any(ch.isalpha() for ch in sub) and (
+                        len(sub) >= 3 or sub in RO_SYNONYM_MAP
+                    ):
+                        tokens.append(sub)
+                    elif sub.isdigit() and len(sub) >= 3:
                         tokens.append(sub)
         return tokens
 
-    def _current_signature(self) -> tuple[float, float]:
+    def _resolve_db_path(self) -> Path:
+        if self._db_path_override is not None:
+            return self._db_path_override
+        if self._db is not None and CUSTOM_INDEX_PATH == _DEFAULT_CUSTOM_INDEX_PATH:
+            return self._db.db_path
+        if CUSTOM_INDEX_PATH != _DEFAULT_CUSTOM_INDEX_PATH:
+            return Path(CUSTOM_INDEX_PATH).with_suffix(".db")
+        return Path(RAG_DB_PATH)
+
+    def _current_signature(self, target_path: Path | None = None) -> tuple[Path, float, float]:
+        db_path = target_path or self._resolve_db_path()
         b_mtime = BUILTIN_INDEX_PATH.stat().st_mtime if BUILTIN_INDEX_PATH.exists() else -1.0
         c_mtime = CUSTOM_INDEX_PATH.stat().st_mtime if CUSTOM_INDEX_PATH.exists() else -1.0
-        return (b_mtime, c_mtime)
+        return (db_path, b_mtime, c_mtime)
 
-    def ensure_loaded(self) -> None:
-        sig = self._current_signature()
-        if self._signature == sig and self.chunks:
-            return
+    def get_db(self) -> RagDatabase:
+        """Return active RagDatabase instance, initializing and seeding builtin docs on load."""
+        target_path = self._resolve_db_path()
+        sig = self._current_signature(target_path)
 
-        docs: list[dict[str, Any]] = []
-        chunks: list[dict[str, Any]] = []
+        if self._db is not None and self._active_db_path == target_path and self._signature == sig:
+            return self._db
 
-        if BUILTIN_INDEX_PATH.exists():
-            data = json.loads(BUILTIN_INDEX_PATH.read_text(encoding="utf-8"))
-            docs.extend(data.get("documents", []))
-            chunks.extend(data.get("chunks", []))
+        if self._db is not None and self._active_db_path == target_path and self._signature is None:
+            if self._seed_builtin:
+                self._db.seed_from_builtin_json_if_empty(BUILTIN_INDEX_PATH)
+            self._signature = sig
+            return self._db
 
-        if CUSTOM_INDEX_PATH.exists():
-            custom = json.loads(CUSTOM_INDEX_PATH.read_text(encoding="utf-8"))
-            docs.extend(custom.get("documents", []))
-            chunks.extend(custom.get("chunks", []))
-
-        self.documents = docs
-        self.chunks = chunks
-        self._chunk_tokens = []
-        self._chunk_lengths = []
-        self._df = Counter()
-
-        for chunk in chunks:
-            composite = (
-                f"{chunk.get('form_no', '')} {chunk.get('chapter', '')} "
-                f"{chunk.get('section', '')} {chunk.get('section', '')} "
-                f"{chunk.get('content', '')}"
-            )
-            toks = self._tokenize(composite)
-            tf = Counter(toks)
-            self._chunk_tokens.append(tf)
-            self._chunk_lengths.append(len(toks) or 1)
-            for term in tf.keys():
-                self._df[term] += 1
-
-        self._avgdl = (
-            sum(self._chunk_lengths) / len(self._chunk_lengths)
-            if self._chunk_lengths
-            else 1.0
-        )
+        db = RagDatabase(target_path)
+        if self._seed_builtin:
+            db.seed_from_builtin_json_if_empty(BUILTIN_INDEX_PATH)
+        self._db = db
+        self._active_db_path = target_path
         self._signature = sig
+        return db
+
+    def ensure_loaded(self) -> RagDatabase:
+        """Ensure the SQLite RAG database is initialized and seeded."""
+        return self.get_db()
+
+    @property
+    def documents(self) -> list[dict[str, Any]]:
+        """Return indexed document metadata rows from RagDatabase."""
+        return self.get_db().list_documents()
 
     def expand_query(self, query: str) -> tuple[list[str], list[str]]:
+        """Tokenize query and expand terms via bilingual RO_SYNONYM_MAP."""
         base_tokens = self._tokenize(query)
         expanded: list[str] = []
         seen = set(base_tokens)
@@ -173,6 +264,262 @@ class _KnowledgeStore:
                     expanded.append(syn)
         return base_tokens, expanded
 
+    def _resolve_embed_query_fn(self) -> Callable[..., list[float] | None] | None:
+        if self._embed_query_fn is not None:
+            return self._embed_query_fn
+        try:
+            from app.services.rag_embeddings import embed_query  # noqa: PLC0415
+
+            return embed_query
+        except Exception:
+            return None
+
+    def search_sparse(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+        doc_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run FTS5 BM25 search with bilingual synonym expansion and domain weighting."""
+        db = self.get_db()
+        if not query or not query.strip():
+            return []
+
+        base_tokens, expanded_tokens = self.expand_query(query)
+        fts_query = _build_fts_or_query(base_tokens, expanded_tokens)
+        if not fts_query:
+            return []
+
+        lim = max(1, int(limit))
+        fetch_limit = max(lim * 3, 60)
+        raw_hits = db.search_fts(fts_query, limit=fetch_limit, doc_id=doc_id)
+        if not raw_hits:
+            return []
+
+        unique_base = list(dict.fromkeys(base_tokens))
+        unique_exp = list(dict.fromkeys(expanded_tokens))
+        q_low = query.lower()
+
+        scored: list[tuple[float, float, int, dict[str, Any]]] = []
+        for hit in raw_hits:
+            raw_bm25 = float(hit.get("bm25_score") or 0.0)
+            sec_low = f"{hit.get('chapter', '')} {hit.get('section', '')}".lower()
+            haystack = f"{hit.get('form_no', '')} {sec_low} {hit.get('content', '')}".lower()
+            hay_tokens = set(self._tokenize(haystack))
+            sec_tokens = set(self._tokenize(sec_low))
+
+            base_matched = sum(
+                1
+                for tok in unique_base
+                if tok in hay_tokens or (len(tok) >= 3 and tok in haystack)
+            )
+            exp_matched = sum(
+                1
+                for tok in unique_exp
+                if tok in hay_tokens or (len(tok) >= 3 and tok in haystack)
+            )
+            sec_matched = sum(
+                1
+                for tok in unique_base
+                if len(tok) >= 3 and (tok in sec_tokens or tok in sec_low)
+            )
+
+            weighted = raw_bm25 * (
+                1.0 + 0.16 * base_matched + 0.04 * exp_matched + 0.18 * sec_matched
+            )
+            if "bw30" in q_low and (
+                "bw30" in sec_low
+                or "bw30" in haystack
+                or hit.get("doc_id") == "45-D03742-en"
+            ):
+                weighted *= 1.35
+            if (
+                "pro-400" in q_low
+                or "pro 400" in q_low
+                or "pro400" in q_low
+            ) and ("pro-400" in haystack or hit.get("doc_id") == "45-D03742-en"):
+                weighted *= 1.45
+            if "313198" in q_low and "313198" in haystack:
+                weighted *= 1.35
+
+            scored.append((weighted, raw_bm25, -int(hit["chunk_id"]), hit))
+
+        scored.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        results: list[dict[str, Any]] = []
+        for rank, (weighted, _, _, hit) in enumerate(scored[:lim], start=1):
+            row = dict(hit)
+            row["bm25_rank"] = rank
+            row["bm25_score"] = round(weighted, 6)
+            results.append(row)
+        return results
+
+    def search_dense(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+        doc_id: str | None = None,
+        query_embedding: list[float] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run cosine KNN vector search via sqlite-vec, returning [] if embedding unavailable."""
+        db = self.get_db()
+        vec = query_embedding
+        if vec is None:
+            if not query or not query.strip():
+                return []
+            embed_fn = self._resolve_embed_query_fn()
+            if embed_fn is None:
+                return []
+            try:
+                vec = embed_fn(query, db=db)
+            except TypeError:
+                vec = embed_fn(query)
+            except Exception:
+                return []
+
+        if not vec:
+            return []
+        return db.search_vec(vec, limit=max(1, int(limit)), doc_id=doc_id)
+
+    def _matches_metadata(
+        self, query: str, hit: dict[str, Any], query_tokens: set[str]
+    ) -> bool:
+        """Return True if query tokens match hit form_no, part_numbers, or membrane_models."""
+        q_low = re.sub(r"\s+", " ", query.strip().lower())
+        q_compact = re.sub(r"[\s\-_]+", "", q_low)
+
+        form_no = str(hit.get("form_no") or "").strip().lower()
+        if form_no and (
+            form_no in query_tokens
+            or bool(re.search(rf"(?<![a-z0-9]){re.escape(form_no)}(?![a-z0-9])", q_low))
+        ):
+            return True
+
+        chunk_local = (
+            f"{hit.get('chapter', '')} {hit.get('section', '')} {hit.get('content', '')}"
+        ).lower()
+
+        part_numbers = [
+            str(p).strip() for p in (hit.get("part_numbers") or []) if str(p).strip()
+        ]
+        for pn in part_numbers:
+            pn_low = pn.lower()
+            matched_query = pn_low in query_tokens or bool(
+                re.search(rf"(?<![a-z0-9]){re.escape(pn_low)}(?![a-z0-9])", q_low)
+            )
+            if matched_query and (len(part_numbers) <= 3 or pn_low in chunk_local):
+                return True
+
+        models = [
+            str(m).strip()
+            for m in (hit.get("membrane_models") or [])
+            if str(m).strip() and len(str(m).strip()) >= 3
+        ]
+        for model in models:
+            m_low = model.lower()
+            m_compact = re.sub(r"[\s\-_]+", "", m_low)
+            matched_query = (
+                m_low in query_tokens
+                or bool(re.search(rf"(?<![a-z0-9]){re.escape(m_low)}(?![a-z0-9])", q_low))
+                or (len(m_compact) >= 5 and m_compact in q_compact)
+            )
+            if matched_query and (len(models) <= 4 or m_low in chunk_local):
+                return True
+
+        return False
+
+    def hybrid_search(
+        self,
+        query: str,
+        *,
+        top_k: int = 5,
+        doc_id: str | None = None,
+        rrf_k: int = 60,
+        w_bm25: float = 1.0,
+        w_vec: float = 1.0,
+        query_embedding: list[float] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Combine FTS5 BM25 + sqlite-vec KNN via RRF, metadata boost, and optional reranking."""
+        if not query or not query.strip():
+            return []
+
+        limit_k = max(1, min(int(top_k), 50))
+        sparse_hits = self.search_sparse(query, limit=20, doc_id=doc_id)
+        dense_hits = self.search_dense(
+            query, limit=20, doc_id=doc_id, query_embedding=query_embedding
+        )
+        if not sparse_hits and not dense_hits:
+            return []
+
+        merged: dict[int, dict[str, Any]] = {}
+        bm25_ranks: dict[int, int] = {}
+        vec_ranks: dict[int, int] = {}
+
+        for hit in sparse_hits:
+            cid = int(hit["chunk_id"])
+            merged[cid] = hit
+            bm25_ranks[cid] = int(hit["bm25_rank"])
+
+        for hit in dense_hits:
+            cid = int(hit["chunk_id"])
+            if cid not in merged:
+                merged[cid] = hit
+            vec_ranks[cid] = int(hit["vec_rank"])
+
+        q_tokens = set(self._tokenize(query))
+        candidates: list[tuple[float, float, float, int, dict[str, Any]]] = []
+
+        for cid, hit in merged.items():
+            rrf_score = 0.0
+            if cid in bm25_ranks:
+                rrf_score += float(w_bm25) / (float(rrf_k) + bm25_ranks[cid])
+            if cid in vec_ranks:
+                rrf_score += float(w_vec) / (float(rrf_k) + vec_ranks[cid])
+
+            if self._matches_metadata(query, hit, q_tokens):
+                rrf_score *= 1.35
+
+            content = str(hit.get("content") or "")
+            excerpt = (
+                content
+                if len(content) <= 360
+                else content[:357].rsplit(" ", 1)[0] + "..."
+            )
+            external_id = str(hit.get("external_id") or "").strip()
+            item = {
+                "id": external_id or f"{hit['doc_id']}-c{cid}",
+                "doc_id": str(hit["doc_id"]),
+                "doc_title": str(hit["doc_title"]),
+                "form_no": str(hit.get("form_no") or hit["doc_id"]),
+                "revision": str(hit.get("revision") or ""),
+                "page_num": int(hit.get("page_num") or 0),
+                "chapter": str(hit.get("chapter") or ""),
+                "section": str(hit.get("section") or ""),
+                "score": round(rrf_score, 6),
+                "excerpt": excerpt,
+                "content": content,
+                "has_table": bool(hit.get("has_table", False)),
+                "membrane_models": list(hit.get("membrane_models") or []),
+                "part_numbers": list(hit.get("part_numbers") or []),
+            }
+            candidates.append(
+                (
+                    rrf_score,
+                    float(hit.get("bm25_score") or 0.0),
+                    float(hit.get("vec_score") or 0.0),
+                    -cid,
+                    item,
+                )
+            )
+
+        candidates.sort(
+            key=lambda entry: (entry[0], entry[1], entry[2], entry[3]),
+            reverse=True,
+        )
+        top_candidates = [entry[4] for entry in candidates[: max(15, limit_k)]]
+        return rerank_hits(query, top_candidates[: max(15, limit_k)], top_k=limit_k)
+
     def search(
         self,
         query: str,
@@ -180,96 +527,23 @@ class _KnowledgeStore:
         top_k: int = 5,
         doc_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        self.ensure_loaded()
-        if not self.chunks or not query.strip():
-            return []
-
-        base_tokens, expanded_tokens = self.expand_query(query)
-        n_docs = len(self.chunks)
-        k1 = 1.4
-        b = 0.72
-        query_lower = query.lower()
-
-        scored: list[tuple[float, int]] = []
-        for idx, chunk in enumerate(self.chunks):
-            if doc_id and chunk.get("doc_id") != doc_id:
-                continue
-
-            tf = self._chunk_tokens[idx]
-            dl = self._chunk_lengths[idx]
-            score = 0.0
-
-            # Primary user query terms (weight 1.0)
-            for term in base_tokens:
-                freq = tf.get(term, 0)
-                if not freq:
-                    continue
-                df = self._df.get(term, 0)
-                idf = math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
-                denom = freq + k1 * (1.0 - b + b * dl / self._avgdl)
-                score += idf * (freq * (k1 + 1.0)) / denom
-
-            # Expanded RO bilingual synonym terms (weight 0.45)
-            for term in expanded_tokens:
-                freq = tf.get(term, 0)
-                if not freq:
-                    continue
-                df = self._df.get(term, 0)
-                idf = math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
-                denom = freq + k1 * (1.0 - b + b * dl / self._avgdl)
-                score += 0.45 * idf * (freq * (k1 + 1.0)) / denom
-
-            if score <= 0:
-                continue
-
-            # Exact section / model / form number boost
-            section_lower = str(chunk.get("section", "")).lower()
-            content_lower = str(chunk.get("content", "")).lower()
-            if "bw30" in query_lower and ("bw30" in section_lower or chunk.get("doc_id") == "45-D03742-en"):
-                score *= 1.45
-            if "pro-400" in query_lower or "pro 400" in query_lower:
-                if "pro-400" in content_lower or chunk.get("doc_id") == "45-D03742-en":
-                    score *= 1.5
-            for term in base_tokens:
-                if term in section_lower and len(term) >= 3:
-                    score += 1.2
-
-            scored.append((score, idx))
-
-        scored.sort(key=lambda item: item[0], reverse=True)
-        results: list[dict[str, Any]] = []
-        for score, idx in scored[: max(1, min(top_k, 12))]:
-            c = self.chunks[idx]
-            content = str(c.get("content", ""))
-            excerpt = content if len(content) <= 360 else content[:357].rsplit(" ", 1)[0] + "..."
-            results.append(
-                {
-                    "id": c["id"],
-                    "doc_id": c["doc_id"],
-                    "doc_title": c["doc_title"],
-                    "form_no": c.get("form_no", c["doc_id"]),
-                    "revision": c.get("revision", ""),
-                    "page_num": c["page_num"],
-                    "chapter": c.get("chapter", ""),
-                    "section": c.get("section", ""),
-                    "score": round(score, 3),
-                    "excerpt": excerpt,
-                    "content": content,
-                }
-            )
-        return results
+        """Backward-compatible entrypoint delegating to hybrid_search."""
+        return self.hybrid_search(query, top_k=top_k, doc_id=doc_id)
 
 
 _STORE = _KnowledgeStore()
 
 
 def get_knowledge_stats() -> dict[str, Any]:
-    """Return catalog metadata for all indexed technical manuals & PDS documents."""
-    _STORE.ensure_loaded()
+    """Return catalog metadata and daily embedding quota stats for indexed documents."""
+    db = _STORE.get_db()
+    docs = db.list_documents()
+    total_chunks = sum(int(d.get("chunk_count") or 0) for d in docs)
     return {
-        "total_documents": len(_STORE.documents),
-        "total_chunks": len(_STORE.chunks),
-        "documents": _STORE.documents,
+        "total_documents": len(docs),
+        "total_chunks": total_chunks,
+        "documents": docs,
+        "embed_quota_usage": db.get_today_quota_usage(),
     }
 
 
@@ -279,8 +553,8 @@ def search_knowledge(
     top_k: int = 5,
     doc_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Run hybrid BM25 + bilingual RO synonym search across indexed FilmTec™ docs."""
-    return _STORE.search(query, top_k=top_k, doc_id=doc_id)
+    """Run hybrid BM25 + vector RRF + bilingual RO synonym search across indexed FilmTec™ docs."""
+    return _STORE.hybrid_search(query, top_k=top_k, doc_id=doc_id)
 
 
 def _build_project_query(project_context: dict[str, Any] | None) -> tuple[str, list[str]]:
@@ -388,6 +662,98 @@ def _build_extractive_answer(
     return "\n\n".join(lines), takeaways
 
 
+def _expand_id_query_hints(query: str) -> str:
+    """Append concise English RO synonyms for Indonesian technical terms."""
+    tokens = re.findall(r"[a-z0-9]+", query.lower())
+    existing = set(tokens)
+    hints: list[str] = []
+    for tok in tokens:
+        for syn in _ID_TO_EN_HINTS.get(tok, ()):
+            if syn not in existing:
+                existing.add(syn)
+                hints.append(syn)
+    return " ".join(hints[:8])
+
+
+def _parse_llm_json_content(raw_content: Any) -> dict[str, Any] | None:
+    """Parse JSON object from LLM text content, stripping optional markdown fences."""
+    if isinstance(raw_content, dict):
+        return raw_content
+    if not isinstance(raw_content, str):
+        return None
+    txt = raw_content.strip()
+    if not txt:
+        return None
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+    try:
+        parsed = json.loads(txt)
+        return parsed if isinstance(parsed, dict) else None
+    except ValueError:
+        start = txt.find("{")
+        end = txt.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(txt[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
+
+async def _synthesize_via_openrouter(
+    prompt: str,
+    settings: Any,
+) -> dict[str, Any] | None:
+    """Synthesize RAG answer via OpenRouter DeepSeek V4.1 Flash with reasoning disabled for fast JSON."""
+    api_key = (getattr(settings, "openrouter_api_key", "") or "").strip()
+    if not api_key:
+        return None
+
+    model = (getattr(settings, "rag_main_model", "") or "deepseek/deepseek-v4.1-flash").strip()
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "response_format": {"type": "json_object"},
+        "reasoning": {"enabled": False},
+        "max_tokens": 2000,
+        "temperature": 0.1,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS) as client:
+            resp = await client.post(
+                OPENROUTER_CHAT_COMPLETIONS_URL,
+                headers=headers,
+                json=payload,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as exc:
+        logger.warning("OpenRouter synthesis fallback triggered (%s)", type(exc).__name__)
+        return None
+
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices:
+        return None
+    message = choices[0].get("message") if isinstance(choices[0], dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    return _parse_llm_json_content(content)
+
+
+def _normalize_takeaways(raw_takeaways: Any) -> list[str]:
+    if isinstance(raw_takeaways, list):
+        return [str(x).strip() for x in raw_takeaways if str(x).strip()][:5]
+    if isinstance(raw_takeaways, str) and raw_takeaways.strip():
+        return [raw_takeaways.strip()]
+    return []
+
+
 async def answer_rag_question(
     query: str,
     *,
@@ -396,35 +762,85 @@ async def answer_rag_question(
     top_k: int = 5,
 ) -> dict[str, Any]:
     """Answer an engineering question grounded strictly in retrieved FilmTec™ RAG chunks."""
-    combined_query = query.strip()
-    if project_context:
-        proj_terms, _ = _build_project_query(project_context)
-        if proj_terms and any(k in combined_query.lower() for k in ("proyek ini", "rekomendasi", "audit", "limit", "aman")):
-            combined_query = f"{combined_query} {proj_terms}"
+    raw_query = query.strip()
+    decide_fn = (
+        decide_rag_strategy
+        if decide_rag_strategy is not _ORIG_DECIDE_RAG_STRATEGY
+        else rag_decider.decide_rag_strategy
+    )
+    anomaly_fn = (
+        build_project_anomaly_context
+        if build_project_anomaly_context is not _ORIG_BUILD_PROJECT_ANOMALY_CONTEXT
+        else rag_decider.build_project_anomaly_context
+    )
+    guardrail_fn = (
+        verify_and_clean_citations
+        if verify_and_clean_citations is not _ORIG_VERIFY_AND_CLEAN_CITATIONS
+        else rag_guardrails.verify_and_clean_citations
+    )
 
-    sources = search_knowledge(combined_query, top_k=top_k, doc_id=doc_id)
-    if not sources and combined_query != query.strip():
-        sources = search_knowledge(query.strip(), top_k=top_k, doc_id=doc_id)
+    strategy = await decide_fn(
+        raw_query,
+        project_context=project_context,
+        explicit_doc_id=doc_id,
+    )
+    extra_terms, proj_summary = anomaly_fn(project_context)
+
+    explicit_doc = doc_id.strip() if isinstance(doc_id, str) and doc_id.strip() else None
+    decider_doc = strategy.get("doc_filter") if isinstance(strategy, dict) else None
+    effective_doc_id = explicit_doc or (str(decider_doc).strip() if decider_doc else None)
+    used_decider_filter = explicit_doc is None and bool(effective_doc_id)
+
+    extra_parts: list[str] = []
+    if strategy.get("expand_id_to_en", True):
+        id_hints = _expand_id_query_hints(raw_query)
+        if id_hints:
+            extra_parts.append(id_hints)
+
+    if project_context and strategy.get("needs_project_context"):
+        if extra_terms:
+            extra_parts.append(extra_terms)
+        else:
+            proj_obj = (
+                project_context.get("projection_params_json")
+                or project_context.get("projection_params")
+                or {}
+            )
+            if isinstance(proj_obj, dict):
+                model_hint = str(proj_obj.get("membrane_model") or "").strip()
+                if model_hint and model_hint.lower() not in raw_query.lower():
+                    extra_parts.append(model_hint)
+
+    existing_tokens = set(re.findall(r"[a-z0-9.\-]+", raw_query.lower()))
+    deduped_extra: list[str] = []
+    for part in extra_parts:
+        for word in part.split():
+            w_low = word.lower()
+            if w_low not in existing_tokens:
+                existing_tokens.add(w_low)
+                deduped_extra.append(word)
+    search_query = f"{raw_query} {' '.join(deduped_extra)}".strip() if deduped_extra else raw_query
+
+    sources = search_knowledge(search_query, top_k=top_k, doc_id=effective_doc_id)
+    if not sources and used_decider_filter:
+        sources = search_knowledge(search_query, top_k=top_k, doc_id=None)
+    if not sources and search_query != raw_query:
+        fallback_doc = explicit_doc if explicit_doc is not None else None
+        sources = search_knowledge(raw_query, top_k=top_k, doc_id=fallback_doc)
+    if not sources and explicit_doc is None and effective_doc_id is not None and search_query != raw_query:
+        sources = search_knowledge(raw_query, top_k=top_k, doc_id=None)
 
     settings = load_settings()
     answer_text = ""
     takeaways: list[str] = []
     mode = "EXTRACTIVE_RAG"
 
-    if sources and (settings.gemini_api_key or settings.openai_api_key):
-        context_blocks = []
-        for s in sources:
-            context_blocks.append(
-                f"SOURCE [{s['form_no']} | {s['section']} | Page {s['page_num']}]:\n{s['content']}"
-            )
-        proj_summary = ""
-        if project_context:
-            proj_summary = (
-                f"\nKonteks Proyek Saat Ini: Tipe={project_context.get('system_type')}, "
-                f"Kapasitas={project_context.get('capacity_m3_day')} m3/day, "
-                f"TDS Baku={project_context.get('raw_tds_ppm')} ppm, "
-                f"Membran={((project_context.get('projection_params_json') or {}).get('membrane_model') or 'BW30 PRO-400')}.\n"
-            )
+    if sources:
+        context_blocks = [
+            f"SOURCE [{s['form_no']} | {s['section']} | Page {s['page_num']}]:\n{s['content']}"
+            for s in sources
+        ]
+        proj_block = f"\n<project_context>\n{proj_summary}\n</project_context>\n" if proj_summary else ""
         prompt = (
             "Anda adalah Senior RO Process Engineer PT Tirtamakmur Wisesa Abadi (TiWA BIOWATER™). "
             "Jawab pertanyaan teknis pengguna DALAM BAHASA INDONESIA profesional secara akurat dan ringkas "
@@ -433,31 +849,46 @@ async def answer_rag_question(
             "1. Wajib sertakan sitasi inline format [Form <form_no>, Sec. <section>, Hal. <page_num>] untuk setiap angka batas, rumus, bahan kimia, atau part number.\n"
             "2. Dilarang keras mengarang angka spesifikasi di luar kutipan.\n"
             "3. Jika informasi tidak lengkap dalam kutipan, nyatakan batasannya dengan jujur.\n"
-            f"{proj_summary}"
-            f"<question>{query.strip()}</question>\n"
+            f"{proj_block}"
+            f"<question>{raw_query}</question>\n"
             "<retrieved_manual_excerpts>\n"
             + "\n\n---\n\n".join(context_blocks)
             + "\n</retrieved_manual_excerpts>\n"
             'Kembalikan hanya JSON valid: {"answer": "...", "key_takeaways": ["...", "..."]}'
         )
-        llm_res = await call_llm_json(prompt)
-        if isinstance(llm_res, dict) and llm_res.get("answer"):
+
+        llm_res: dict[str, Any] | None = None
+        if (getattr(settings, "openrouter_api_key", "") or "").strip():
+            llm_res = await _synthesize_via_openrouter(prompt, settings)
+
+        if (not isinstance(llm_res, dict) or not str(llm_res.get("answer") or "").strip()) and (
+            settings.gemini_api_key or settings.openai_api_key
+        ):
+            llm_res = await call_llm_json(prompt)
+
+        if isinstance(llm_res, dict) and str(llm_res.get("answer") or "").strip():
             answer_text = str(llm_res["answer"]).strip()
-            raw_tk = llm_res.get("key_takeaways") or []
-            takeaways = [str(x) for x in raw_tk if str(x).strip()][:5]
-            mode = "LLM_RAG"
+            takeaways = _normalize_takeaways(llm_res.get("key_takeaways"))
+            cleaned_answer, cleaned_takeaways, _metrics = guardrail_fn(
+                answer_text, sources, takeaways
+            )
+            answer_text = cleaned_answer.strip()
+            takeaways = cleaned_takeaways
+            if answer_text:
+                mode = "LLM_RAG"
 
     if not answer_text:
-        answer_text, takeaways = _build_extractive_answer(query, sources, project_context)
+        answer_text, takeaways = _build_extractive_answer(raw_query, sources, project_context)
         mode = "EXTRACTIVE_RAG"
 
+    stats = get_knowledge_stats()
     return {
-        "query": query.strip(),
+        "query": raw_query,
         "mode": mode,
         "answer": answer_text,
         "key_takeaways": takeaways,
         "sources": sources,
-        "total_indexed_chunks": len(_STORE.chunks),
+        "total_indexed_chunks": int(stats["total_chunks"]),
     }
 
 
@@ -468,9 +899,12 @@ def ingest_uploaded_pdf(
     doc_title: str | None = None,
     form_no: str | None = None,
 ) -> dict[str, Any]:
-    """Extract and index an additional technical PDF manual into persistent custom RAG store."""
+    """Extract and index an additional technical PDF manual into persistent RagDatabase."""
     safe_name = Path(filename).name
-    doc_id = re.sub(r"[^a-zA-Z0-9_-]+", "-", Path(safe_name).stem).strip("-").lower() or f"doc-{uuid.uuid4().hex[:8]}"
+    doc_id = (
+        re.sub(r"[^a-zA-Z0-9_-]+", "-", Path(safe_name).stem).strip("-").lower()
+        or f"doc-{uuid.uuid4().hex[:8]}"
+    )
     resolved_title = (doc_title or safe_name).strip()
     resolved_form = (form_no or doc_id).strip()
 
@@ -487,6 +921,27 @@ def ingest_uploaded_pdf(
         active_chapter = resolved_title
         active_section = resolved_title
 
+        def _append_chunk(page_num: int, chapter: str, section: str, text_val: str) -> None:
+            nonlocal seq
+            seq += 1
+            cleaned_text = text_val.strip()
+            new_chunks.append(
+                {
+                    "id": f"{doc_id}-p{page_num}-{seq}",
+                    "external_id": f"{doc_id}-p{page_num}-{seq}",
+                    "doc_id": doc_id,
+                    "doc_title": resolved_title,
+                    "form_no": resolved_form,
+                    "revision": "Custom Upload",
+                    "page_num": page_num,
+                    "chapter": chapter,
+                    "section": section,
+                    "has_table": 1 if detect_has_table(cleaned_text) else 0,
+                    "content_hash": compute_content_hash(cleaned_text),
+                    "content": cleaned_text,
+                }
+            )
+
         for pno in range(1, total_pages + 1):
             for level, title in toc_by_page.get(pno, []):
                 if level == 1:
@@ -497,74 +952,50 @@ def ingest_uploaded_pdf(
 
             raw = doc[pno - 1].get_text("text")
             lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw.splitlines()]
-            cleaned = "\n".join(ln for ln in lines if ln and not re.match(r"^Page\s+\d+\s+of\s+\d+$", ln, re.I))
+            cleaned = "\n".join(
+                ln
+                for ln in lines
+                if ln and not re.match(r"^Page\s+\d+\s+of\s+\d+$", ln, re.I)
+            )
             if len(cleaned) < 40:
                 continue
 
-            # Group into ~850 char blocks
             buf = ""
             for ln in cleaned.splitlines():
                 m = _SECTION_RE.match(ln)
                 if m and buf and len(buf) >= 240:
-                    seq += 1
-                    new_chunks.append(
-                        {
-                            "id": f"{doc_id}-p{pno}-{seq}",
-                            "doc_id": doc_id,
-                            "doc_title": resolved_title,
-                            "form_no": resolved_form,
-                            "revision": "Custom Upload",
-                            "page_num": pno,
-                            "chapter": active_chapter,
-                            "section": active_section,
-                            "content": buf.strip(),
-                        }
-                    )
+                    _append_chunk(pno, active_chapter, active_section, buf)
                     buf = ln
                     active_section = f"{m.group(1)} {m.group(2)}"
                 elif len(buf) + len(ln) + 1 > 900 and buf:
-                    seq += 1
-                    new_chunks.append(
-                        {
-                            "id": f"{doc_id}-p{pno}-{seq}",
-                            "doc_id": doc_id,
-                            "doc_title": resolved_title,
-                            "form_no": resolved_form,
-                            "revision": "Custom Upload",
-                            "page_num": pno,
-                            "chapter": active_chapter,
-                            "section": active_section,
-                            "content": buf.strip(),
-                        }
-                    )
+                    _append_chunk(pno, active_chapter, active_section, buf)
                     buf = ln
                 else:
                     buf = f"{buf}\n{ln}".strip() if buf else ln
             if buf.strip():
-                seq += 1
-                new_chunks.append(
-                    {
-                        "id": f"{doc_id}-p{pno}-{seq}",
-                        "doc_id": doc_id,
-                        "doc_title": resolved_title,
-                        "form_no": resolved_form,
-                        "revision": "Custom Upload",
-                        "page_num": pno,
-                        "chapter": active_chapter,
-                        "section": active_section,
-                        "content": buf.strip(),
-                    }
-                )
+                _append_chunk(pno, active_chapter, active_section, buf)
     finally:
         doc.close()
 
-    existing: dict[str, Any] = {"documents": [], "chunks": []}
-    if CUSTOM_INDEX_PATH.exists():
-        existing = json.loads(CUSTOM_INDEX_PATH.read_text(encoding="utf-8"))
+    combined_text = "\n".join(
+        [resolved_title, *[c["content"] for c in new_chunks]]
+    )
+    doc_meta = {
+        "doc_id": doc_id,
+        "form_no": resolved_form,
+        "title": resolved_title,
+        "revision": "Custom Upload",
+        "source_type": "custom",
+        "total_pages": total_pages,
+        "membrane_models": extract_membrane_models(combined_text),
+        "part_numbers": extract_part_numbers(combined_text),
+        "sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+    }
 
-    docs = [d for d in existing.get("documents", []) if d.get("doc_id") != doc_id]
-    chunks = [c for c in existing.get("chunks", []) if c.get("doc_id") != doc_id]
-    doc_entry = {
+    db = _STORE.get_db()
+    db.upsert_document(doc_meta, new_chunks)
+
+    return {
         "doc_id": doc_id,
         "doc_title": resolved_title,
         "form_no": resolved_form,
@@ -572,14 +1003,3 @@ def ingest_uploaded_pdf(
         "total_pages": total_pages,
         "chunk_count": len(new_chunks),
     }
-    docs.append(doc_entry)
-    chunks.extend(new_chunks)
-
-    CUSTOM_INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CUSTOM_INDEX_PATH.write_text(
-        json.dumps({"documents": docs, "chunks": chunks}, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    _STORE._signature = None
-    _STORE.ensure_loaded()
-    return doc_entry

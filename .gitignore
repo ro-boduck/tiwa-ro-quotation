@@ -22,6 +22,9 @@ frontend/npm-debug.log*
 # Runtime data, database & generated exports/uploads (synced separately to server)
 backend/data/tiwa_ro.db
 backend/data/tiwa_ro.db-*
+backend/data/rag_knowledge.db
+backend/data/rag_knowledge.db-*
+backend/data/rag_custom_chunks.json
 backend/data/.auth.key
 backend/data/.secret.key
 backend/data/runtime_settings.json

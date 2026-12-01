@@ -340,6 +340,11 @@ class SettingsUpdate(BaseModel):
     openai_api_key: str | None = None
     openai_model: str | None = None
     serper_api_key: str | None = None
+    openrouter_api_key: str | None = None
+    rag_main_model: str | None = None
+    rag_decider_model: str | None = None
+    rag_embed_model: str | None = None
+    rag_enable_reranker: bool | None = None
     default_markup_material: float | None = None
     default_markup_labor: float | None = None
     ppn_rate: float | None = None
@@ -399,6 +404,7 @@ class RagDocumentMeta(BaseModel):
     revision: str = ""
     total_pages: int = 0
     chunk_count: int = 0
+    source_type: str = "builtin"
 
 
 class RagSourceChunk(BaseModel):
@@ -419,6 +425,36 @@ class RagStatsResponse(BaseModel):
     total_documents: int
     total_chunks: int
     documents: list[RagDocumentMeta] = Field(default_factory=list)
+    embed_quota_remaining_rpd: int | None = None
+    embed_quota_limit_rpd: int = 900
+
+
+class RagUploadJobResponse(BaseModel):
+    job_id: str
+    status: str
+    doc_id: str
+    doc_title: str
+    form_no: str
+    revision: str = ""
+    total_pages: int = 0
+    chunk_count: int = 0
+    source_type: str = "custom"
+
+
+class RagUploadStatusResponse(BaseModel):
+    job_id: str
+    doc_id: str | None = None
+    filename: str
+    status: str
+    total_chunks: int = 0
+    embedded_chunks: int = 0
+    error_message: str | None = None
+    updated_at: str | None = None
+
+
+class RagDeleteResponse(BaseModel):
+    deleted: bool
+    doc_id: str
 
 
 class RagQueryRequest(BaseModel):

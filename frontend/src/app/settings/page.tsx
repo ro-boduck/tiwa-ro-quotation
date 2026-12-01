@@ -17,6 +17,11 @@ export default function SettingsPage() {
   const [geminiKey, setGeminiKey] = useState("__KEEP__");
   const [openaiKey, setOpenaiKey] = useState("__KEEP__");
   const [serperKey, setSerperKey] = useState("__KEEP__");
+  const [openrouterKey, setOpenrouterKey] = useState("__KEEP__");
+  const [ragMainModel, setRagMainModel] = useState("deepseek/deepseek-v4.1-flash");
+  const [ragDeciderModel, setRagDeciderModel] = useState("perplexity/pplx-decider-v1.3:free");
+  const [ragEmbedModel, setRagEmbedModel] = useState("gemini-embedding-2");
+  const [ragEnableReranker, setRagEnableReranker] = useState(false);
   const [markupMat, setMarkupMat] = useState(1.8);
   const [markupLab, setMarkupLab] = useState(2.0);
   const [requireApproval, setRequireApproval] = useState(false);
@@ -36,6 +41,10 @@ export default function SettingsPage() {
         setLlmProvider(s.llm_provider);
         setGeminiModel(s.gemini_model || "gemini-3.5-flash-lite");
         setGeminiDecisionModel(s.gemini_decision_model || "gemini-decision-1");
+        setRagMainModel(s.rag_main_model || "deepseek/deepseek-v4.1-flash");
+        setRagDeciderModel(s.rag_decider_model || "perplexity/pplx-decider-v1.3:free");
+        setRagEmbedModel(s.rag_embed_model || "gemini-embedding-2");
+        setRagEnableReranker(Boolean(s.rag_enable_reranker));
         setMarkupMat(s.default_markup_material);
         setMarkupLab(s.default_markup_labor);
         setRequireApproval(s.require_director_approval);
@@ -67,6 +76,11 @@ export default function SettingsPage() {
         gemini_api_key: geminiKey,
         openai_api_key: openaiKey,
         serper_api_key: serperKey,
+        openrouter_api_key: openrouterKey,
+        rag_main_model: ragMainModel,
+        rag_decider_model: ragDeciderModel,
+        rag_embed_model: ragEmbedModel,
+        rag_enable_reranker: ragEnableReranker,
         default_markup_material: markupMat,
         default_markup_labor: markupLab,
         require_director_approval: requireApproval,
@@ -79,6 +93,7 @@ export default function SettingsPage() {
       setGeminiKey("__KEEP__");
       setOpenaiKey("__KEEP__");
       setSerperKey("__KEEP__");
+      setOpenrouterKey("__KEEP__");
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3500);
     } catch (e: unknown) {
@@ -134,7 +149,7 @@ export default function SettingsPage() {
             <section className="tiwa-card space-y-5">
               <div className="tiwa-card-head">
                 <h2 className="tiwa-card-title">Kredensial AI &amp; Pencarian Harga</h2>
-                <span className="text-[12.5px] text-[#64748B]">Google AI Studio &amp; Serper.dev</span>
+                <span className="text-[12.5px] text-[#64748B]">Google AI Studio, OpenRouter &amp; Serper.dev</span>
               </div>
 
               <div className="space-y-4">
@@ -235,6 +250,76 @@ export default function SettingsPage() {
                     placeholder={settings?.has_serper_api_key ? "Biarkan kosong jika tidak ingin mengubah" : "Masukkan Serper API Key untuk live Tokopedia search"}
                     className="tiwa-input"
                   />
+                </div>
+
+                <div>
+                  <label htmlFor="or-key" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                    OpenRouter API Key{" "}
+                    {settings?.has_openrouter_api_key && (
+                      <span className="mono-num text-[#64748B]">
+                        (Tersimpan: {settings.openrouter_api_key_masked})
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id="or-key"
+                    type="password"
+                    value={openrouterKey === "__KEEP__" ? "" : openrouterKey}
+                    onChange={(e) => setOpenrouterKey(e.target.value || "__KEEP__")}
+                    placeholder={settings?.has_openrouter_api_key ? "Biarkan kosong jika tidak ingin mengubah" : "Masukkan sk-or-v1-..."}
+                    className="tiwa-input"
+                  />
+                </div>
+
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label htmlFor="rag-main-model" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                        Model Utama RAG v2
+                      </label>
+                      <input
+                        id="rag-main-model"
+                        type="text"
+                        value={ragMainModel}
+                        onChange={(e) => setRagMainModel(e.target.value)}
+                        className="tiwa-input mono-num text-[13px] bg-[#F8FAFC]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="rag-decider-model" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                        Model Decider RAG v2
+                      </label>
+                      <input
+                        id="rag-decider-model"
+                        type="text"
+                        value={ragDeciderModel}
+                        onChange={(e) => setRagDeciderModel(e.target.value)}
+                        className="tiwa-input mono-num text-[13px] bg-[#F8FAFC]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="rag-embed-model" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                        Model Embedding RAG v2
+                      </label>
+                      <input
+                        id="rag-embed-model"
+                        type="text"
+                        value={ragEmbedModel}
+                        onChange={(e) => setRagEmbedModel(e.target.value)}
+                        className="tiwa-input mono-num text-[13px] bg-[#F8FAFC]"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#0F172A]">
+                    <input
+                      type="checkbox"
+                      checked={ragEnableReranker}
+                      onChange={(e) => setRagEnableReranker(e.target.checked)}
+                      className="w-4 h-4 accent-[#3B3E95]"
+                    />
+                    <span>Aktifkan Cross-Encoder Reranker lokal untuk RAG v2</span>
+                  </label>
                 </div>
               </div>
             </section>

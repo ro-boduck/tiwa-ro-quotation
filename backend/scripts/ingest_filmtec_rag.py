@@ -1,22 +1,34 @@
-"""Ingest DuPont FilmTec™ RO Technical Manual & BW30 PRO-400 PDS into structured RAG JSON index.
+"""Ingest DuPont FilmTec™ RO Technical Manual & BW30 PRO-400 PDS into RAG v2 SQLite DB.
 
 Usage:
     py -3.11 scripts/ingest_filmtec_rag.py
+    py -3.11 scripts/ingest_filmtec_rag.py --skip-embed
 """
 from __future__ import annotations
 
+import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
-import pymupdf
-
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.config import RAG_DB_PATH
+from app.services.rag_db import RagDatabase
+from app.services.rag_embeddings import (
+    DEFAULT_BATCH_SIZE,
+    DEFAULT_MAX_RPD,
+    DEFAULT_MAX_TPM,
+    embed_pending_chunks,
+)
+from app.services.rag_parser import parse_pdf_to_chunks_v2
+
 OUTPUT_INDEX_PATH = BACKEND_DIR / "assets" / "knowledge" / "filmtec_rag_index.json"
 
-DEFAULT_SOURCES = [
+DEFAULT_SOURCES: list[dict[str, Any]] = [
     {
         "path": Path(r"C:\Users\Maliqy IT\Downloads\RO-NF-FilmTec-Manual-45-D01504-en (5).pdf"),
         "doc_id": "45-D01504-en",
@@ -35,315 +47,161 @@ DEFAULT_SOURCES = [
     },
 ]
 
-BOILERPLATE_LINE_PATTERNS = [
-    re.compile(r"^Page\s+\d+\s+of\s+\d+\s*$", re.I),
-    re.compile(r"^Form\s+No\.\s+45-D\d+-en.*$", re.I),
-    re.compile(r"^(?:October|November)\s+2024\s*$", re.I),
-    re.compile(r"^FilmTec[™]?\s+Reverse\s+Osmosis\s+Membranes\s*$", re.I),
-    re.compile(r"^Technical\s+Manual\s*$", re.I),
-    re.compile(r"^DuPont[™]?,\s+the\s+DuPont\s+Oval\s+Logo", re.I),
-    re.compile(r"^All\s+information\s+set\s+forth\s+herein\s+is\s+for\s+informational", re.I),
-    re.compile(r"^NO\s+WARRANTIES\s+ARE\s+GIVEN", re.I),
-]
 
-SECTION_HEADING_RE = re.compile(r"^(\d+(?:\.\d+){0,3})\s+([A-Z][^\n]{2,110})$")
-
-
-def _clean_page_text(raw_text: str) -> str:
-    """Remove repetitive DuPont header/footer noise while preserving tables and numbers."""
-    lines: list[str] = []
-    for line in raw_text.splitlines():
-        stripped = re.sub(r"[ \t]+", " ", line).strip()
-        if not stripped:
-            if lines and lines[-1] != "":
-                lines.append("")
-            continue
-        if any(p.match(stripped) for p in BOILERPLATE_LINE_PATTERNS):
-            continue
-        # Stop before legal boilerplate paragraph on PDS page 2
-        if stripped.startswith("Have a question? Contact us at:") or stripped.startswith("All information set forth herein is for informational purposes only"):
-            break
-        lines.append(stripped)
-    text = "\n".join(lines).strip()
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text
-
-
-def _chunk_text_segments(
-    text: str,
-    target_chars: int = 850,
-    max_chars: int = 1150,
-    overlap_chars: int = 140,
-) -> list[str]:
-    """Split normalized section text cleanly on paragraph/line boundaries with overlap."""
-    if len(text) <= max_chars:
-        return [text] if text.strip() else []
-
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    if len(paragraphs) <= 1:
-        paragraphs = [ln.strip() for ln in text.splitlines() if ln.strip()]
-
-    chunks: list[str] = []
-    current = ""
-    for para in paragraphs:
-        # Handle very long single paragraph by splitting sentences
-        if len(para) > max_chars:
-            if current:
-                chunks.append(current.strip())
-                current = ""
-            sentences = re.split(r"(?<=[.!?])\s+", para)
-            buf = ""
-            for sent in sentences:
-                if buf and len(buf) + len(sent) + 1 > max_chars:
-                    chunks.append(buf.strip())
-                    tail = buf[-overlap_chars:].strip()
-                    buf = f"{tail} {sent}".strip() if tail else sent
-                else:
-                    buf = f"{buf} {sent}".strip() if buf else sent
-            if buf:
-                current = buf
-            continue
-
-        candidate = f"{current}\n\n{para}".strip() if current else para
-        if len(candidate) <= target_chars:
-            current = candidate
-        elif len(candidate) <= max_chars and len(current) < target_chars * 0.65:
-            current = candidate
-        else:
-            if current:
-                chunks.append(current.strip())
-                raw_tail = current[-overlap_chars:]
-                m_ws = re.search(r"\s+(\S.*)", raw_tail, re.S)
-                tail = m_ws.group(1).strip() if m_ws else raw_tail.strip()
-                current = f"{tail}\n{para}".strip() if tail else para
-            else:
-                current = para
-
-    if current.strip():
-        chunks.append(current.strip())
-    return chunks
-
-
-def _extract_bw30_pds_chunks(doc: pymupdf.Document, meta: dict[str, Any]) -> list[dict[str, Any]]:
-    """Produce high-precision structured chunks from BW30 PRO-400 Product Data Sheet."""
-    p1 = _clean_page_text(doc[0].get_text("text"))
-    p2 = _clean_page_text(doc[1].get_text("text"))
-
-    # Structured canonical summary blocks + full cleaned page text so exact table rows stay intact
-    sections = [
-        (
-            1,
-            "Product Overview & Typical Properties",
-            "FilmTec™ BW30 PRO-400 Element",
-            (
-                "FilmTec™ BW30 PRO-400 Element (Form No. 45-D03742-en, Rev. 4, November 2024) — "
-                "High Rejection and High Performance Industry-Standard Brackish Water Reverse Osmosis Membrane Element.\n"
-                "Typical Properties (2,000 ppm NaCl, 225 psi / 15.5 bar, 77°F / 25°C, pH 8, 15% recovery):\n"
-                "- Active Area: 400 ft2 (37 m2)\n"
-                "- Feed Spacer Thickness: 28 mil\n"
-                "- Permeate Flow Rate: 11,000 gpd (42 m3/d) (individual element flow will be no more than 15% below stated value)\n"
-                "- Stabilized Salt Rejection: 99.6%\n"
-                "- Minimum Salt Rejection: 99.4%\n"
-                "Key Applications: Demineralization for Power Generation, Steel & Metal, Chemical & Petrochemical, Municipal water purification.\n\n"
-                "Raw PDS Excerpt:\n" + p1
-            ),
-        ),
-        (
-            1,
-            "Element Dimensions & Spare Parts",
-            "FilmTec™ BW30 PRO-400 Dimensions",
-            (
-                "FilmTec™ BW30 PRO-400 Element Physical Dimensions & Interconnector Spare Parts:\n"
-                "- Length (A): 40.0 inches (1,016 mm)\n"
-                "- Outer Diameter (B): 7.9 inches (201 mm) — standard 8-inch nominal RO vessel element\n"
-                "- Permeate Tube Inner Diameter (C): 1.125 inches ID (29 mm)\n"
-                "- Construction: U-Cup Brine Seal, Fiberglass Outer Wrap, End Cap\n"
-                "- Coupler Part Number: 313198 (supplied with each element)\n"
-                "- O-Rings: Two 3-912 EPR O-rings per coupler (Part Number 151705)"
-            ),
-        ),
-        (
-            2,
-            "Suggested Operating Conditions & Limiting Guidelines",
-            "BW30 PRO-400 Operating Limits",
-            (
-                "Suggested Operating Conditions for FilmTec™ BW30 PRO-400 Element (Polyamide Thin-Film Composite):\n"
-                "- Maximum Operating Temperature: 113°F (45°C); maximum 95°F (35°C) for continuous operation above pH 10\n"
-                "- Maximum Operating Pressure: 600 psi (41 bar)\n"
-                "- Maximum Pressure Drop per Element: 15 psi (1.0 bar)\n"
-                "- Maximum Pressure Drop per Pressure Vessel (minimum 4 elements): 50 psi (3.5 bar)\n"
-                "- pH Range Continuous Operation: 2 - 11\n"
-                "- pH Range Short-Term Cleaning (30 min., Form 45-D01696-en): 1 - 13\n"
-                "- Maximum Feed Flow (Form 45-D01695-en): 75 gpm (17 m3/h)\n"
-                "- Maximum Feed Silt Density Index (SDI): SDI 5\n"
-                "- Free Chlorine Tolerance: < 0.1 ppm (oxidation damage not covered under warranty; dechlorinate feedwater per Form 45-D01569-en)\n"
-                "- General Practices: Keep moist after initial wetting; discard first-hour permeate; immerse in preservative during prolonged shutdowns; avoid static permeate backpressure.\n\n"
-                "Raw Operating Conditions Text:\n" + p2
-            ),
-        ),
-    ]
-
-    out: list[dict[str, Any]] = []
-    for idx, (page_num, sec_title, chapter, content) in enumerate(sections, start=1):
-        out.append(
-            {
-                "id": f"{meta['doc_id']}-p{page_num}-{idx}",
-                "doc_id": meta["doc_id"],
-                "doc_title": meta["doc_title"],
-                "form_no": meta["form_no"],
-                "revision": meta["revision"],
-                "page_num": page_num,
-                "chapter": chapter,
-                "section": sec_title,
-                "content": content.strip(),
-            }
-        )
-    return out
-
-
-def parse_pdf_to_chunks(
-    pdf_path: Path,
-    *,
-    doc_id: str,
-    doc_title: str,
-    form_no: str = "",
-    revision: str = "",
-    skip_pages: set[int] | None = None,
-) -> list[dict[str, Any]]:
-    """Parse any technical PDF using bookmarks + section headings into RAG chunks."""
-    doc = pymupdf.open(pdf_path)
-    meta = {
-        "doc_id": doc_id,
-        "doc_title": doc_title,
-        "form_no": form_no or doc_id,
-        "revision": revision,
-    }
-    try:
-        if doc_id == "45-D03742-en" and len(doc) == 2:
-            return _extract_bw30_pds_chunks(doc, meta)
-
-        toc = doc.get_toc() or []
-        # Map 1-based page -> active TOC chapter & headings
-        page_chapters: dict[int, str] = {}
-        page_sections: dict[int, str] = {}
-        active_chapter = doc_title
-        active_section = doc_title
-
-        toc_by_page: dict[int, list[tuple[int, str]]] = {}
-        for level, title, pno in toc:
-            toc_by_page.setdefault(pno, []).append((level, title.strip()))
-
-        for pno in range(1, len(doc) + 1):
-            for level, title in toc_by_page.get(pno, []):
-                if level == 1:
-                    active_chapter = title
-                    active_section = title
-                else:
-                    active_section = title
-            page_chapters[pno] = active_chapter
-            page_sections[pno] = active_section
-
-        chunks: list[dict[str, Any]] = []
-        skip_set = skip_pages or set()
-        chunk_seq = 0
-
-        for pno in range(1, len(doc) + 1):
-            if pno in skip_set:
-                continue
-            raw = doc[pno - 1].get_text("text")
-            cleaned = _clean_page_text(raw)
-            if len(cleaned) < 40:
-                continue
-
-            # Split page on inline numbered headings if multiple subsections start on same page
-            subblocks: list[tuple[str, str]] = []
-            current_heading = page_sections.get(pno, doc_title)
-            current_lines: list[str] = []
-
-            for line in cleaned.splitlines():
-                m = SECTION_HEADING_RE.match(line)
-                if m and len(current_lines) >= 3:
-                    subblocks.append((current_heading, "\n".join(current_lines).strip()))
-                    current_heading = f"{m.group(1)} {m.group(2)}"
-                    current_lines = [line]
-                else:
-                    if m and not current_lines:
-                        current_heading = f"{m.group(1)} {m.group(2)}"
-                    current_lines.append(line)
-
-            if current_lines:
-                subblocks.append((current_heading, "\n".join(current_lines).strip()))
-
-            chapter = page_chapters.get(pno, doc_title)
-            for heading, block_text in subblocks:
-                if len(block_text) < 40:
-                    continue
-                for piece in _chunk_text_segments(block_text):
-                    chunk_seq += 1
-                    chunks.append(
-                        {
-                            "id": f"{doc_id}-p{pno}-{chunk_seq}",
-                            "doc_id": doc_id,
-                            "doc_title": doc_title,
-                            "form_no": form_no or doc_id,
-                            "revision": revision,
-                            "page_num": pno,
-                            "chapter": chapter,
-                            "section": heading,
-                            "content": piece,
-                        }
-                    )
-        return chunks
-    finally:
-        doc.close()
-
-
-def main() -> int:
-    all_chunks: list[dict[str, Any]] = []
-    documents_meta: list[dict[str, Any]] = []
-
-    for src in DEFAULT_SOURCES:
-        pdf_path = src["path"]
-        if not pdf_path.exists():
-            print(f"[WARN] Source PDF not found: {pdf_path}", file=sys.stderr)
-            continue
-        doc = pymupdf.open(pdf_path)
-        total_pages = len(doc)
-        doc.close()
-
-        chunks = parse_pdf_to_chunks(
-            pdf_path,
-            doc_id=src["doc_id"],
-            doc_title=src["doc_title"],
-            form_no=src["form_no"],
-            revision=src["revision"],
-            skip_pages=src["skip_pages"],
-        )
-        all_chunks.extend(chunks)
-        documents_meta.append(
-            {
-                "doc_id": src["doc_id"],
-                "doc_title": src["doc_title"],
-                "form_no": src["form_no"],
-                "revision": src["revision"],
-                "total_pages": total_pages,
-                "chunk_count": len(chunks),
-            }
-        )
-        print(f"Indexed {src['doc_title']}: {total_pages} pages -> {len(chunks)} chunks")
-
-    OUTPUT_INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
+def _write_json_index(
+    index_path: Path,
+    documents_meta: list[dict[str, Any]],
+    all_chunks: list[dict[str, Any]],
+) -> None:
+    index_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1,
         "documents": documents_meta,
         "chunks": all_chunks,
     }
-    OUTPUT_INDEX_PATH.write_text(
+    index_path.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    size_kb = OUTPUT_INDEX_PATH.stat().st_size / 1024.0
-    print(f"Saved RAG index to {OUTPUT_INDEX_PATH} ({len(all_chunks)} chunks, {size_kb:.1f} KB)")
+    size_kb = index_path.stat().st_size / 1024.0
+    print(f"Saved RAG JSON index to {index_path} ({len(all_chunks)} chunks, {size_kb:.1f} KB)")
+
+
+def run_ingestion(
+    *,
+    db_path: Path = RAG_DB_PATH,
+    index_path: Path = OUTPUT_INDEX_PATH,
+    sources: list[dict[str, Any]] | None = None,
+    skip_embed: bool = False,
+    write_json: bool = False,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    max_tpm: int = DEFAULT_MAX_TPM,
+    max_rpd: int = DEFAULT_MAX_RPD,
+) -> dict[str, Any]:
+    """Ingest builtin FilmTec PDFs (or fallback JSON index) into RagDatabase."""
+    db = RagDatabase(db_path)
+    target_sources = DEFAULT_SOURCES if sources is None else sources
+
+    ingested_from_pdf = 0
+    seeded_from_json = 0
+    total_chunks = 0
+    reused_embeddings = 0
+    documents_meta: list[dict[str, Any]] = []
+    all_chunks: list[dict[str, Any]] = []
+
+    for src in target_sources:
+        pdf_path = Path(src["path"])
+        if not pdf_path.exists():
+            print(f"[WARN] Source PDF not found: {pdf_path}", file=sys.stderr)
+            continue
+
+        doc_meta, chunks = parse_pdf_to_chunks_v2(
+            pdf_path,
+            doc_id=src["doc_id"],
+            doc_title=src["doc_title"],
+            form_no=src["form_no"],
+            revision=src["revision"],
+            source_type="builtin",
+            skip_pages=src.get("skip_pages"),
+            filename=pdf_path.name,
+        )
+        upsert_res = db.upsert_document(doc_meta, chunks)
+        ingested_from_pdf += 1
+        total_chunks += len(chunks)
+        reused_embeddings += int(upsert_res.get("reused_embeddings", 0))
+
+        documents_meta.append(
+            {
+                "doc_id": doc_meta["doc_id"],
+                "doc_title": doc_meta["doc_title"],
+                "form_no": doc_meta["form_no"],
+                "revision": doc_meta["revision"],
+                "total_pages": doc_meta["total_pages"],
+                "chunk_count": len(chunks),
+            }
+        )
+        all_chunks.extend(chunks)
+
+        print(
+            f"Indexed {doc_meta['doc_title']}: {doc_meta['total_pages']} pages -> "
+            f"{len(chunks)} chunks (reused={upsert_res['reused_embeddings']}, "
+            f"pending={len(upsert_res['pending_chunk_ids'])})"
+        )
+
+    if ingested_from_pdf == 0:
+        seeded_from_json = db.seed_from_builtin_json_if_empty(index_path)
+        print(
+            f"[INFO] Source PDFs missing; seeded {seeded_from_json} builtin document(s) "
+            f"from {index_path}"
+        )
+    elif write_json:
+        _write_json_index(index_path, documents_meta, all_chunks)
+
+    embed_summary = {"pending": 0, "embedded": 0, "skipped": 0}
+    if skip_embed:
+        print("[INFO] --skip-embed enabled; skipping vector embeddings (FTS5-only build).")
+    else:
+        embed_summary = embed_pending_chunks(
+            db,
+            batch_size=batch_size,
+            max_tpm=max_tpm,
+            max_rpd=max_rpd,
+        )
+        print(
+            f"Embeddings complete: pending={embed_summary['pending']}, "
+            f"embedded={embed_summary['embedded']}, skipped={embed_summary['skipped']}"
+        )
+
+    return {
+        "db_path": str(db_path),
+        "ingested_from_pdf": ingested_from_pdf,
+        "seeded_from_json": seeded_from_json,
+        "total_chunks": total_chunks,
+        "reused_embeddings": reused_embeddings,
+        "embed_summary": embed_summary,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Ingest DuPont FilmTec™ manuals & PDS into RAG v2 SQLite FTS5 + vector DB."
+    )
+    parser.add_argument(
+        "--skip-embed",
+        action="store_true",
+        help="Skip embedding API calls and build FTS5 index only.",
+    )
+    parser.add_argument(
+        "--db-path",
+        type=Path,
+        default=RAG_DB_PATH,
+        help="Path to SQLite RAG database (default: app.config.RAG_DB_PATH).",
+    )
+    parser.add_argument(
+        "--index-path",
+        type=Path,
+        default=OUTPUT_INDEX_PATH,
+        help="Path to fallback builtin JSON index.",
+    )
+    parser.add_argument(
+        "--write-json",
+        action="store_true",
+        help="Also export parsed chunks back to --index-path when source PDFs exist.",
+    )
+    parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
+    parser.add_argument("--max-tpm", type=int, default=DEFAULT_MAX_TPM)
+    parser.add_argument("--max-rpd", type=int, default=DEFAULT_MAX_RPD)
+
+    args = parser.parse_args(argv)
+    run_ingestion(
+        db_path=args.db_path,
+        index_path=args.index_path,
+        skip_embed=args.skip_embed,
+        write_json=args.write_json,
+        batch_size=args.batch_size,
+        max_tpm=args.max_tpm,
+        max_rpd=args.max_rpd,
+    )
     return 0
 
 

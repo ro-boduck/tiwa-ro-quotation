@@ -16,10 +16,11 @@ UPLOADS_DIR = DATA_DIR / "uploads"
 EXPORTS_DIR = DATA_DIR / "exports"
 ASSETS_MEDIA_DIR = BASE_DIR / "assets" / "media"
 RUNTIME_SETTINGS_PATH = DATA_DIR / "runtime_settings.json"
+RAG_DB_PATH = DATA_DIR / "rag_knowledge.db"
 SECRET_KEY_PATH = DATA_DIR / ".secret.key"
 AUTH_SECRET_PATH = DATA_DIR / ".auth.key"
 
-SECRET_FIELDS = ("gemini_api_key", "openai_api_key", "serper_api_key")
+SECRET_FIELDS = ("gemini_api_key", "openai_api_key", "serper_api_key", "openrouter_api_key")
 ENC_PREFIX = "enc::"
 
 for d in (DATA_DIR, RAW_DATA_DIR, UPLOADS_DIR, EXPORTS_DIR, ASSETS_MEDIA_DIR):
@@ -81,6 +82,11 @@ class RuntimeSettings(BaseModel):
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     openai_model: str = os.getenv("OPENAI_MODEL", "gpt-4o")
     serper_api_key: str = os.getenv("SERPER_API_KEY", "")
+    openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
+    rag_main_model: str = os.getenv("RAG_MAIN_MODEL", "deepseek/deepseek-v4.1-flash")
+    rag_decider_model: str = os.getenv("RAG_DECIDER_MODEL", "perplexity/pplx-decider-v1.3:free")
+    rag_embed_model: str = os.getenv("RAG_EMBED_MODEL", "gemini-embedding-2")
+    rag_enable_reranker: bool = os.getenv("RAG_ENABLE_RERANKER", "false").lower() == "true"
     default_markup_material: float = 1.8
     default_markup_labor: float = 2.0
     ppn_rate: float = 0.11

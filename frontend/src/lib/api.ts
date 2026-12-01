@@ -7,10 +7,12 @@ import {
   MarketplaceSearchResponse,
   MasterItem,
   Project,
-  RagDocumentMeta,
+  RagDeleteResponse,
   RagQueryResponse,
   RagSourceChunk,
   RagStatsResponse,
+  RagUploadJobResponse,
+  RagUploadStatusResponse,
   SettingsData,
 } from "./types";
 
@@ -185,7 +187,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  ragUpload: async (file: File, docTitle?: string, formNo?: string) => {
+  ragUpload: async (file: File, docTitle?: string, formNo?: string): Promise<RagUploadJobResponse> => {
     const fd = new FormData();
     fd.append("file", file);
     if (docTitle) fd.append("doc_title", docTitle);
@@ -197,6 +199,9 @@ export const api = {
       body: fd,
     });
     if (!res.ok) {
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("tiwa-auth-required"));
+      }
       let msg = `HTTP ${res.status}`;
       try {
         const j = await res.json();
@@ -206,6 +211,12 @@ export const api = {
       }
       throw new Error(msg);
     }
-    return (await res.json()) as RagDocumentMeta;
+    return (await res.json()) as RagUploadJobResponse;
   },
+  ragUploadStatus: (jobId: string) =>
+    req<RagUploadStatusResponse>(`/api/knowledge/upload/${encodeURIComponent(jobId)}`),
+  ragDelete: (docId: string) =>
+    req<RagDeleteResponse>(`/api/knowledge/${encodeURIComponent(docId)}`, {
+      method: "DELETE",
+    }),
 };

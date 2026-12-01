@@ -1,0 +1,124 @@
+[
+  {
+    "id": "q01_en_chlorine_limit",
+    "query": "What is the maximum free chlorine tolerance for polyamide FilmTec RO membranes?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["0.1 ppm", "chlorine"]
+  },
+  {
+    "id": "q02_id_smbs_dosing",
+    "query": "Berapa dosis teoritis dan praktis sodium metabisulfite SMBS untuk deklorinasi klorin bebas?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["1.34", "3.0", "metabisulfite"]
+  },
+  {
+    "id": "q03_en_bw30_coupler_oring",
+    "query": "What are the part numbers for the BW30 PRO-400 coupler interconnector and EPR O-rings?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["313198", "151705"]
+  },
+  {
+    "id": "q04_id_bw30_coupler_oring",
+    "query": "Nomor part kopling interconnector dan o-ring EPR untuk elemen membran BW30 PRO-400",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["313198", "151705"]
+  },
+  {
+    "id": "q05_en_bw30_max_pressure",
+    "query": "What is the maximum operating pressure for BW30 PRO-400 RO element?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["41 bar", "600 psi"]
+  },
+  {
+    "id": "q06_id_bw30_max_pressure",
+    "query": "Berapa batas tekanan operasi maksimum membran BW30 PRO-400 dalam bar dan psi?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["41 bar", "600 psi"]
+  },
+  {
+    "id": "q07_en_bw30_rejection_area",
+    "query": "What are the active area and stabilized salt rejection of BW30 PRO-400?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["400 ft2", "99.6"]
+  },
+  {
+    "id": "q08_id_bw30_rejection_area",
+    "query": "Berapa luas area aktif dan rejeksi garam stabil membran BW30 PRO-400?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["400 ft2", "99.6"]
+  },
+  {
+    "id": "q09_id_sdi_limit",
+    "query": "Berapa batas maksimum Silt Density Index SDI air umpan untuk sistem RO FilmTec?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["sdi", "5"]
+  },
+  {
+    "id": "q10_en_cip_caco3_scaling",
+    "query": "What acid cleaning chemical and pH removes calcium carbonate CaCO3 scale in CIP?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["calcium carbonate", "pH 1"]
+  },
+  {
+    "id": "q11_id_cip_caco3_hcl",
+    "query": "Prosedur cuci CIP dan larutan HCl untuk menghilangkan kerak kalsium karbonat CaCO3",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["hcl", "pH 1"]
+  },
+  {
+    "id": "q12_en_silica_scaling",
+    "query": "How does dissolved silica SiO2 polymerize to cause RO membrane scaling?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["silica", "sio2"]
+  },
+  {
+    "id": "q13_id_silica_scaling",
+    "query": "Mengapa silika terlarut SiO2 membentuk kerak polimerisasi pada membran RO dan bagaimana pH memengaruhinya?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["silica", "solubility"]
+  },
+  {
+    "id": "q14_id_cip_biofouling",
+    "query": "Berapa pH dan bahan kimia pembersih CIP NaOH untuk mengatasi biofouling pada membran?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["naoh", "pH 12"]
+  },
+  {
+    "id": "q15_en_corrosion_904l_254smo",
+    "query": "When should stainless steel 904L and 254 SMO be used for high TDS chloride corrosion?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["904", "254 smo"]
+  },
+  {
+    "id": "q16_id_corrosion_chloride",
+    "query": "Pemilihan material stainless steel 904L dan 254SMO tahan korosi klorida TDS di atas 7000 ppm",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["904", "254 smo"]
+  },
+  {
+    "id": "q17_id_preservation_bisulfite",
+    "query": "Bagaimana prosedur simpan dan awet elemen membran RO dengan larutan sodium bisulfite untuk penyimpanan jangka panjang?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["preservation", "smbs"]
+  },
+  {
+    "id": "q18_en_max_temp_45c",
+    "query": "What is the maximum operating temperature in Celsius for BW30 PRO-400 elements?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["45°C", "113°F"]
+  },
+  {
+    "id": "q19_en_cip_ph_temp_table",
+    "query": "What are the cleaning pH range limits at 45C, 35C, and 25C for FilmTec BWRO and SWRO elements?",
+    "expected_form_no": "45-D01504-en",
+    "expected_keywords": ["1 – 10.5", "1 – 12", "1 – 13"],
+    "doc_id": "45-D01504-en"
+  },
+  {
+    "id": "q20_id_ph_continuous_cleaning",
+    "query": "Berapa rentang pH operasi kontinu dan pembersihan singkat pada membran BW30 PRO-400?",
+    "expected_form_no": "45-D03742-en",
+    "expected_keywords": ["2 - 11", "1 - 13"],
+    "doc_id": "45-D03742-en"
+  }
+]
