@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -301,7 +302,7 @@ export default function CatalogPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto lg:shrink-0 min-w-0">
-            <div className="w-full sm:w-auto min-w-0">
+            <div className="relative w-full sm:w-auto min-w-0">
               <label htmlFor="catalog-category-select" className="sr-only">
                 Filter kategori komponen
               </label>
@@ -312,7 +313,7 @@ export default function CatalogPage() {
                   setCatFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full sm:w-auto sm:max-w-[260px] h-10 px-3 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums truncate"
+                className="w-full sm:w-auto sm:max-w-[260px] h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums truncate"
               >
                 <option value="">
                   Semua kategori ({allItems.length.toLocaleString("id-ID")})
@@ -324,9 +325,14 @@ export default function CatalogPage() {
                   </option>
                 ))}
               </select>
+              <ChevronDown
+                className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </div>
 
-            <div className="flex-1 sm:flex-none min-w-0">
+            <div className="relative flex-1 sm:flex-none min-w-0">
               <label htmlFor="catalog-sort" className="sr-only">
                 Urutkan komponen
               </label>
@@ -337,13 +343,18 @@ export default function CatalogPage() {
                   setSortBy(e.target.value as SortOption);
                   setPage(1);
                 }}
-                className="w-full sm:w-auto h-10 px-3 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
+                className="w-full sm:w-auto h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
               >
                 <option value="default">Urutan bawaan</option>
                 <option value="name_asc">Nama A ke Z</option>
                 <option value="cost_desc">Harga tertinggi</option>
                 <option value="cost_asc">Harga terendah</option>
               </select>
+              <ChevronDown
+                className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </div>
 
             <button
@@ -602,20 +613,27 @@ export default function CatalogPage() {
               <label htmlFor="catalog-page-size" className="sr-only">
                 Item per halaman
               </label>
-              <select
-                id="catalog-page-size"
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="h-8 px-2.5 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums"
-              >
-                <option value={20}>20 / hal</option>
-                <option value={25}>25 / hal</option>
-                <option value={50}>50 / hal</option>
-                <option value={100}>100 / hal</option>
-              </select>
+              <div className="relative">
+                <select
+                  id="catalog-page-size"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-8 appearance-none pl-2.5 pr-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums"
+                >
+                  <option value={20}>20 / hal</option>
+                  <option value={25}>25 / hal</option>
+                  <option value={50}>50 / hal</option>
+                  <option value={100}>100 / hal</option>
+                </select>
+                <ChevronDown
+                  className="w-3.5 h-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             {totalPages > 1 && (
@@ -741,18 +759,25 @@ export default function CatalogPage() {
               >
                 Kategori
               </label>
-              <select
-                id="new-cat"
-                value={newCat}
-                onChange={(e) => setNewCat(e.target.value)}
-                className="tiwa-input text-[14px]"
-              >
-                {sortedCategories.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {String(c.order).padStart(2, "0")} · {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="new-cat"
+                  value={newCat}
+                  onChange={(e) => setNewCat(e.target.value)}
+                  className="tiwa-input appearance-none pr-9 text-[14px]"
+                >
+                  {sortedCategories.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {String(c.order).padStart(2, "0")} · {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </div>
             </div>
 
             <div>
