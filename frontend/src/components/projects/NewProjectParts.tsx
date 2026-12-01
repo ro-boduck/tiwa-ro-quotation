@@ -268,17 +268,17 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC]/80 xl:overflow-y-auto p-5 md:p-7 flex flex-col justify-between gap-6"
+      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC]/80 xl:overflow-y-auto p-5 xl:px-6 xl:py-3.5 flex flex-col justify-between gap-3"
     >
-      <div className="space-y-6">
-        <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-3 pb-2.5 border-b border-[#E2E8F0]">
           <div>
             <div className="text-[13px] font-medium text-[#475569]">
               Target kapasitas ({systemType})
             </div>
-            <div className="mt-1 text-[28px] font-semibold tracking-[-0.025em] text-[#0F172A] tabular-nums leading-none">
+            <div className="mt-0.5 text-[24px] font-semibold tracking-[-0.025em] text-[#0F172A] tabular-nums leading-none">
               {capacityCmd.toLocaleString("id-ID")}{" "}
-              <span className="text-[14px] font-normal text-[#475569]">m³/hari</span>
+              <span className="text-[13px] font-normal text-[#475569]">m³/hari</span>
             </div>
           </div>
           <div className="text-right shrink-0">
@@ -307,12 +307,12 @@ export function TelemetryRail({
             />
             <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
           </div>
-          <div className="mt-1.5 flex items-center justify-end text-[13px] text-[#64748B] tabular-nums">
+          <div className="mt-1 flex items-center justify-end text-[13px] text-[#64748B] tabular-nums">
             <span>Batas 15 m/h</span>
           </div>
         </div>
 
-        <dl className="grid grid-cols-[1fr_auto] gap-y-2.5 gap-x-3 text-[13px] pt-4 border-t border-[#E2E8F0]">
+        <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 gap-x-3 text-[13px] pt-2.5 border-t border-[#E2E8F0]">
           <dt className="text-[#475569]">Raw Water TDS</dt>
           <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
             {rawTds.toLocaleString("id-ID")} ppm
@@ -338,12 +338,12 @@ export function TelemetryRail({
         {hasAlert ? (
           <div
             role="alert"
-            className="border-l-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2.5 space-y-2"
+            className="border-l-2 border-[#D97706] bg-[#FFFBEB] px-3 py-2 space-y-1"
           >
             <div className="text-[13px] font-semibold text-[#B45309]">
               Peringatan engineering
             </div>
-            <ul className="space-y-1.5 text-[13px] text-[#0F172A] leading-snug">
+            <ul className="space-y-1 text-[13px] text-[#0F172A] leading-snug">
               {isVelOver && (
                 <li>
                   Kecepatan filtrasi {frpVelocity.toFixed(2)} m/h melebihi batas 15 m/h pada FRP 2472.
@@ -372,13 +372,13 @@ export function TelemetryRail({
             </ul>
           </div>
         ) : (
-          <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-[13px] font-medium text-[#15803D]">
+          <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[13px] font-medium text-[#15803D]">
             Seluruh parameter berada dalam batas aman.
           </div>
         )}
       </div>
 
-      <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
+      <div className="pt-2.5 border-t border-[#E2E8F0] space-y-2.5">
         <label htmlFor="chk-verify" className="tiwa-check-row">
           <input
             id="chk-verify"
@@ -394,7 +394,7 @@ export function TelemetryRail({
         <button
           type="submit"
           disabled={submitting}
-          className="tiwa-primary-btn w-full min-h-[44px]"
+          className="tiwa-primary-btn w-full min-h-[40px]"
         >
           {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           <span>Hitung &amp; Rakit BoM 16 Kategori</span>
