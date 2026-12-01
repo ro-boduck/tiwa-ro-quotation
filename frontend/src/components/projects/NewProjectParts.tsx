@@ -57,7 +57,7 @@ export function UploadDropzone({
           ? "border-[#FCA5A5] bg-[#FEF2F2]"
           : dragOver
             ? "border-dashed border-[#3B3E95] bg-[#EEF2FF]/60"
-            : "border-dashed border-[#CBD5E1] bg-[#F8FAFC]/70 hover:border-[#4F6BED]";
+            : "border-dashed border-[#768396] bg-[#F8FAFC]/70 hover:border-[#3B3E95]";
 
   const statusText =
     feedback.status === "processing"
@@ -142,14 +142,14 @@ export function UploadDropzone({
               type="button"
               onClick={onClear}
               aria-label={`Hapus file ${title}`}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-[8px] text-[#64748B] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-[8px] text-[#475569] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
           <label
             htmlFor={inputId}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 rounded-[8px] border border-[#CBD5E1] bg-white text-[#3B3E95] text-[13px] font-semibold hover:bg-[#EEF2FF] hover:border-[#3B3E95] transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[#3B3E95] text-[13px] font-semibold hover:bg-[#EEF2FF] hover:border-[#3B3E95] transition-colors duration-150 cursor-pointer"
           >
             <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
@@ -268,7 +268,7 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC]/80 xl:overflow-y-auto p-5 xl:px-6 xl:py-3 flex flex-col justify-between gap-2.5"
+      className="lg:self-start lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-l border-t lg:border-t-0 border-[#E2E8F0] bg-[#F8FAFC] lg:overflow-y-auto p-5 lg:px-5 xl:px-6 lg:py-3 flex flex-col justify-between gap-2.5"
     >
       <div className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#E2E8F0]">
@@ -282,7 +282,7 @@ export function TelemetryRail({
             </div>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-[13px] text-[#64748B]">Material</div>
+            <div className="text-[13px] text-[#475569]">Material</div>
             <div className="text-[14px] font-semibold text-[#3B3E95] tabular-nums">
               {wettedMaterial}
             </div>
@@ -307,7 +307,7 @@ export function TelemetryRail({
             />
             <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
           </div>
-          <div className="mt-1 flex items-center justify-end text-[13px] text-[#64748B] tabular-nums">
+          <div className="mt-1 flex items-center justify-end text-[13px] text-[#475569] tabular-nums">
             <span>Batas 15 m/h</span>
           </div>
         </div>
@@ -357,7 +357,7 @@ export function TelemetryRail({
                       <button
                         type="button"
                         onClick={() => onFocusMissing(mp.inputId)}
-                        className="font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
+                        className="inline-block py-0.5 font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
                       >
                         {mp.label}
                       </button>
@@ -394,7 +394,7 @@ export function TelemetryRail({
         <button
           type="submit"
           disabled={submitting}
-          className="tiwa-primary-btn w-full min-h-[40px]"
+          className="tiwa-primary-btn w-full min-h-[44px]"
         >
           {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           <span>Hitung &amp; Rakit BoM 16 Kategori</span>

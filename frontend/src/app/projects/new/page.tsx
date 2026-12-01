@@ -3,7 +3,7 @@
 import "./new-project.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import {
@@ -131,6 +131,7 @@ export default function NewProjectPage() {
     }[];
   } | null>(null);
   const [ruleLoading, setRuleLoading] = useState(true);
+  const [ruleError, setRuleError] = useState<string | null>(null);
   const [activeModules, setActiveModules] = useState<Record<
     string,
     boolean
@@ -274,8 +275,17 @@ export default function NewProjectPage() {
       });
       setRulePreview(res);
       setActiveModules({ ...res.active_modules, ...briefOverridesRef.current });
-    } catch {
-      // Re-evaluates after login
+      setRuleError(null);
+    } catch (e: unknown) {
+      const msg =
+        e instanceof Error ? e.message : "Gagal memuat evaluasi aturan sistem.";
+      if (
+        !msg.toLowerCase().includes("401") &&
+        !msg.toLowerCase().includes("token") &&
+        !msg.toLowerCase().includes("login")
+      ) {
+        setRuleError(msg);
+      }
     } finally {
       setRuleLoading(false);
     }
@@ -776,14 +786,14 @@ export default function NewProjectPage() {
                 value={presetKey}
                 disabled={extracting}
                 onChange={(e) => handlePresetChange(e.target.value)}
-                className="tiwa-preset-select h-[38px] w-[144px] sm:w-[196px] appearance-none pl-3 pr-8 rounded-[8px] border border-[#E2E8F0] hover:border-[#CBD5E1] bg-white text-[13px] font-medium text-[#0F172A]"
+                className="tiwa-preset-select min-h-[44px] h-[44px] w-[152px] sm:w-[204px] appearance-none pl-3 pr-8 rounded-[8px] border border-[#768396] hover:border-[#475569] bg-white text-[13px] font-medium text-[#0F172A]"
               >
                 <option value="finns">Finns 96 CMD</option>
                 <option value="parewa">Parewa 6 CMD</option>
                 <option value="lab">Uji Lab Lengkap</option>
               </select>
               <ChevronDown
-                className="tiwa-preset-fallback-icon w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                className="tiwa-preset-fallback-icon w-4 h-4 text-[#475569] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -792,7 +802,7 @@ export default function NewProjectPage() {
         }
       />
 
-      <div className="flex-1 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT PANE: RULED ARCHITECTURAL SECTIONS (ZERO FLOATING CARD CAGES) */}
         <div className="px-5 md:px-10 py-6 space-y-8 min-w-0">
           {error && (
@@ -866,14 +876,14 @@ export default function NewProjectPage() {
             <textarea
               id="project-notes-input"
               name="projectNotes"
-              rows={3}
+              rows={4}
               value={projectNotes}
               onChange={(e) => {
                 setProjectNotes(e.target.value);
                 if (briefErr) setBriefErr(null);
               }}
               placeholder="Contoh: Klien resort di area pesisir membutuhkan BWRO 50 m³/hari, daya terbatas 1 phase 220V, air sumur bor agak keruh, sertakan UV sterilizer dan tangki distribusi."
-              className="tiwa-input text-[14px] h-auto min-h-[88px] py-2.5 leading-relaxed resize-y"
+              className="tiwa-input text-[14px] h-auto min-h-[112px] py-2.5 leading-relaxed resize-y"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -881,12 +891,10 @@ export default function NewProjectPage() {
                 type="button"
                 onClick={handleAnalyzeBrief}
                 disabled={parsingBrief || projectNotes.trim().length < 3}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-[#CBD5E1] bg-white text-[13px] font-medium text-[#0F172A] hover:border-[#2E3192] hover:text-[#2E3192] hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,color] duration-150"
+                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-[8px] border border-[#768396] bg-white text-[13px] font-medium text-[#0F172A] hover:border-[#3B3E95] hover:text-[#3B3E95] hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,color] duration-150"
               >
-                {parsingBrief ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#2E3192]" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="w-4 h-4 text-[#2E3192]" aria-hidden="true" />
+                {parsingBrief && (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
                 )}
                 <span>
                   {parsingBrief
@@ -1261,7 +1269,7 @@ export default function NewProjectPage() {
             </div>
 
             <details className="pt-2">
-              <summary className="text-[13px] font-medium text-[#3B3E95] hover:underline select-none cursor-pointer">
+              <summary className="inline-flex items-center min-h-[44px] text-[13px] font-medium text-[#3B3E95] hover:underline select-none cursor-pointer">
                 Parameter lab tambahan (pH, Fe, Mn, Coliform, Suhu, H2S)
               </summary>
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1583,39 +1591,74 @@ export default function NewProjectPage() {
                   Evaluasi Proses &amp; Modul
                 </h2>
                 {ruleLoading && (
-                  <Loader2
-                    className="w-4 h-4 animate-spin text-[#3B3E95]"
-                    aria-hidden="true"
-                  />
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1.5 text-[13px] text-[#475569]"
+                  >
+                    <Loader2
+                      className="w-4 h-4 animate-spin text-[#3B3E95]"
+                      aria-hidden="true"
+                    />
+                    <span>Memperbarui...</span>
+                  </span>
                 )}
               </div>
               <div
                 className="eval-tabs"
                 role="tablist"
                 aria-label="Detail evaluasi"
+                onKeyDown={(e) => {
+                  const order: Array<"rules" | "frp" | "modules"> = [
+                    "rules",
+                    "frp",
+                    "modules",
+                  ];
+                  const idx = order.indexOf(evalTab);
+                  let nextIdx = -1;
+                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % order.length;
+                  else if (e.key === "ArrowLeft")
+                    nextIdx = (idx - 1 + order.length) % order.length;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = order.length - 1;
+                  if (nextIdx !== -1) {
+                    e.preventDefault();
+                    const nextTab = order[nextIdx];
+                    setEvalTab(nextTab);
+                    document.getElementById(`tab-${nextTab}`)?.focus();
+                  }
+                }}
               >
                 <button
+                  id="tab-rules"
                   type="button"
                   role="tab"
                   aria-selected={evalTab === "rules"}
+                  aria-controls="panel-rules"
+                  tabIndex={evalTab === "rules" ? 0 : -1}
                   onClick={() => setEvalTab("rules")}
                   className="eval-tab"
                 >
                   Aturan proses
                 </button>
                 <button
+                  id="tab-frp"
                   type="button"
                   role="tab"
                   aria-selected={evalTab === "frp"}
+                  aria-controls="panel-frp"
+                  tabIndex={evalTab === "frp" ? 0 : -1}
                   onClick={() => setEvalTab("frp")}
                   className="eval-tab"
                 >
                   Media &amp; FRP
                 </button>
                 <button
+                  id="tab-modules"
                   type="button"
                   role="tab"
                   aria-selected={evalTab === "modules"}
+                  aria-controls="panel-modules"
+                  tabIndex={evalTab === "modules" ? 0 : -1}
                   onClick={() => setEvalTab("modules")}
                   className="eval-tab"
                 >
@@ -1624,8 +1667,29 @@ export default function NewProjectPage() {
               </div>
             </div>
 
+            {ruleError && (
+              <div
+                role="alert"
+                className="border-l-2 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#B91C1C] flex flex-wrap items-center justify-between gap-3"
+              >
+                <span>{ruleError}</span>
+                <button
+                  type="button"
+                  onClick={refreshRules}
+                  className="min-h-[44px] px-3 rounded-[8px] border border-[#FCA5A5] bg-white font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                >
+                  Muat ulang evaluasi
+                </button>
+              </div>
+            )}
+
             {evalTab === "rules" && (
-              <div className="w-full overflow-x-auto">
+              <div
+                id="panel-rules"
+                role="tabpanel"
+                aria-labelledby="tab-rules"
+                className="w-full overflow-x-auto"
+              >
                 <table className="w-full border-collapse text-left text-[14px]">
                   <thead>
                     <tr className="border-b border-[#E2E8F0] text-[13px] font-semibold text-[#475569]">
@@ -1651,7 +1715,7 @@ export default function NewProjectPage() {
                             {r.value}
                           </span>
                           {r.note && (
-                            <span className="block text-[13px] text-[#64748B] mt-0.5">
+                            <span className="block text-[13px] text-[#475569] mt-0.5">
                               {r.note}
                             </span>
                           )}
@@ -1667,7 +1731,12 @@ export default function NewProjectPage() {
             )}
 
             {evalTab === "frp" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                id="panel-frp"
+                role="tabpanel"
+                aria-labelledby="tab-frp"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+              >
                 {rulePreview?.recommended_filter_media &&
                 rulePreview.recommended_filter_media.length > 0 ? (
                   rulePreview.recommended_filter_media.map((fm) => (
@@ -1720,16 +1789,24 @@ export default function NewProjectPage() {
                       </dl>
                     </article>
                   ))
+                ) : ruleLoading ? (
+                  <p role="status" className="text-[13px] text-[#475569]">
+                    Memuat rekomendasi media filter FRP...
+                  </p>
                 ) : (
-                  <p className="text-[13px] text-[#64748B]">
-                    Belum ada media filter FRP yang diaktifkan.
+                  <p className="text-[13px] text-[#475569]">
+                    Belum ada media filter FRP yang diaktifkan berdasarkan parameter saat ini.
                   </p>
                 )}
               </div>
             )}
 
             {evalTab === "modules" && (
-              <div>
+              <div
+                id="panel-modules"
+                role="tabpanel"
+                aria-labelledby="tab-modules"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div
                     className="eval-tabs"
@@ -1738,25 +1815,37 @@ export default function NewProjectPage() {
                   >
                     <button
                       type="button"
-                      aria-selected={moduleFilter === "all"}
+                      aria-pressed={moduleFilter === "all"}
                       onClick={() => setModuleFilter("all")}
-                      className="eval-tab"
+                      className={`eval-tab ${
+                        moduleFilter === "all"
+                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
+                          : ""
+                      }`}
                     >
                       Semua ({totalMods})
                     </button>
                     <button
                       type="button"
-                      aria-selected={moduleFilter === "active"}
+                      aria-pressed={moduleFilter === "active"}
                       onClick={() => setModuleFilter("active")}
-                      className="eval-tab"
+                      className={`eval-tab ${
+                        moduleFilter === "active"
+                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
+                          : ""
+                      }`}
                     >
                       Aktif ({activeModsCount})
                     </button>
                     <button
                       type="button"
-                      aria-selected={moduleFilter === "inactive"}
+                      aria-pressed={moduleFilter === "inactive"}
                       onClick={() => setModuleFilter("inactive")}
-                      className="eval-tab"
+                      className={`eval-tab ${
+                        moduleFilter === "inactive"
+                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
+                          : ""
+                      }`}
                     >
                       Nonaktif ({inactiveModsCount})
                     </button>
@@ -1768,13 +1857,13 @@ export default function NewProjectPage() {
                       refreshRules();
                       showToast("Status modul dikembalikan ke hasil otomatis.");
                     }}
-                    className="px-2.5 py-1.5 rounded-[6px] text-[13px] font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                    className="min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[13px] font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
                   >
                     Kembalikan default
                   </button>
                 </div>
 
-                {activeModules && (
+                {activeModules ? (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                     {MODULE_STAGES.map((stage) => {
                       const stageItems = stage.items.filter(
@@ -1794,16 +1883,16 @@ export default function NewProjectPage() {
                         <div key={stage.id} className="flex flex-col gap-2">
                           <div className="flex items-center justify-between text-[13px] font-semibold text-[#0F172A] pb-1.5 border-b border-[#E2E8F0]">
                             <span>{stage.name}</span>
-                            <span className="tabular-nums text-[#64748B]">
+                            <span className="tabular-nums text-[#475569]">
                               {activeCount}/{stageItems.length}
                             </span>
                           </div>
                           {visible.length === 0 ? (
-                            <p className="text-[13px] text-[#64748B]">
-                              Tidak ada modul.
+                            <p className="text-[13px] text-[#475569]">
+                              Tidak ada modul yang sesuai filter.
                             </p>
                           ) : (
-                            <ul className="flex flex-col gap-1.5">
+                            <ul className="flex flex-col gap-2">
                               {visible.map((m) => {
                                 const isAct = Boolean(activeModules[m.id]);
                                 return (
@@ -1826,7 +1915,7 @@ export default function NewProjectPage() {
                                           }`
                                         );
                                       }}
-                                      className={`w-full flex items-center justify-between gap-2 min-h-[38px] px-3 rounded-[8px] text-[13px] text-left transition-colors duration-150 ${
+                                      className={`w-full flex items-center justify-between gap-2 min-h-[44px] px-3 rounded-[8px] text-[13px] text-left transition-colors duration-150 ${
                                         isAct
                                           ? "bg-[#EEF2FF] text-[#3B3E95] font-semibold"
                                           : "bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]"
@@ -1846,6 +1935,14 @@ export default function NewProjectPage() {
                       );
                     })}
                   </div>
+                ) : ruleLoading ? (
+                  <p role="status" className="text-[13px] text-[#475569]">
+                    Memuat status modul proses...
+                  </p>
+                ) : (
+                  <p className="text-[13px] text-[#475569]">
+                    Data modul belum tersedia.
+                  </p>
                 )}
               </div>
             )}
