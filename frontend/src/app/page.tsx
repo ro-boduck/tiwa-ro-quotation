@@ -277,7 +277,7 @@ export default function DashboardPage() {
                             <Link href={`/projects/${p.id}`} className="tiwa-primary-btn min-h-[36px] px-3.5 text-xs">
                               Buka BoM
                             </Link>
-                            {canDeleteDraft && p.status === "DRAFT" && !p.is_reference && (
+                            {canDeleteDraft && p.status === "DRAFT" ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -290,6 +290,8 @@ export default function DashboardPage() {
                               >
                                 <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                               </button>
+                            ) : (
+                              canDeleteDraft && <span className="w-9 h-9 shrink-0" aria-hidden="true" />
                             )}
                           </div>
                         </td>
