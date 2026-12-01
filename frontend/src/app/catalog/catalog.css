@@ -3,6 +3,7 @@
 .catalog-table-wrap {
   container-type: inline-size;
   overflow: auto;
+  scrollbar-gutter: stable;
   flex: 1 1 0%;
   min-height: 0;
   outline: none;
@@ -14,6 +15,7 @@
 
 .catalog-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -47,6 +49,14 @@
   .catalog-table td {
     display: block;
     width: 100%;
+  }
+
+  .catalog-table {
+    table-layout: auto;
+  }
+
+  .catalog-table colgroup {
+    display: none;
   }
 
   .catalog-table thead {

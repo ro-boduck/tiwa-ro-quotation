@@ -346,15 +346,20 @@ export default function CatalogPage() {
               </select>
             </div>
 
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="h-10 px-3 rounded-[8px] text-[13px] font-medium text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors duration-150"
-              >
-                Reset
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={resetFilters}
+              disabled={!hasActiveFilter}
+              aria-hidden={!hasActiveFilter || undefined}
+              tabIndex={hasActiveFilter ? 0 : -1}
+              className={`h-10 px-3 rounded-[8px] text-[13px] font-medium text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors duration-150 ${
+                hasActiveFilter
+                  ? "inline-flex items-center"
+                  : "hidden lg:inline-flex lg:items-center lg:invisible lg:pointer-events-none"
+              }`}
+            >
+              Reset
+            </button>
           </div>
         </div>
 
@@ -447,18 +452,30 @@ export default function CatalogPage() {
             className="catalog-table-wrap bg-[#FFFFFF]"
           >
             <table className="catalog-table">
+              <colgroup>
+                <col />
+                <col className="w-[240px] xl:w-[280px]" />
+                <col className="w-[160px]" />
+                <col className="w-[205px]" />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="py-3 pl-5 md:pl-8 pr-4">Komponen &amp; SKU</th>
                   <th className="py-3 px-4">Kategori</th>
                   <th className="py-3 px-4">Sumber Harga</th>
-                  <th className="py-3 pl-4 pr-5 md:pr-8 text-right w-56">
+                  <th className="py-3 pl-4 pr-5 md:pr-8 text-right">
                     Harga Modal (Rp)
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedItems.map((it) => (
+                {paginatedItems.map((it) => {
+                  const metaTitle = `${it.sku_code} · ${it.unit}${
+                    it.aliases_json?.length
+                      ? ` · Alias: ${it.aliases_json.join(", ")}`
+                      : ""
+                  }`;
+                  return (
                   <tr
                     key={it.id}
                     className={`catalog-row ${
@@ -486,11 +503,17 @@ export default function CatalogPage() {
                             />
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0F172A] leading-snug">
+                        <div className="min-w-0 flex-1">
+                          <div
+                            title={it.standard_name}
+                            className="text-[14px] font-semibold text-[#0F172A] leading-snug line-clamp-2 [overflow-wrap:anywhere]"
+                          >
                             {it.standard_name}
                           </div>
-                          <div className="mt-1 text-[13px] text-[#475569] [overflow-wrap:anywhere]">
+                          <div
+                            title={metaTitle}
+                            className="mt-1 text-[13px] text-[#475569] truncate"
+                          >
                             <span className="mono-num text-[#3B3E95]">
                               {it.sku_code}
                             </span>{" "}
@@ -504,9 +527,11 @@ export default function CatalogPage() {
 
                     <td
                       data-label="Kategori"
-                      className="py-3.5 px-4 text-[13px] text-[#475569] max-w-[260px]"
+                      className="py-3.5 px-4 text-[13px] text-[#475569]"
                     >
-                      <span className="line-clamp-2">{it.category_name}</span>
+                      <span title={it.category_name} className="line-clamp-2">
+                        {it.category_name}
+                      </span>
                     </td>
 
                     <td
@@ -522,12 +547,14 @@ export default function CatalogPage() {
                     >
                       <div className="inline-flex flex-col items-end gap-1">
                         <div className="inline-flex items-center gap-1.5">
-                          {savingId === it.id && (
-                            <Loader2
-                              className="w-3.5 h-3.5 animate-spin text-[#3B3E95]"
-                              aria-hidden="true"
-                            />
-                          )}
+                          <span className="w-4 h-4 inline-flex items-center justify-center shrink-0">
+                            {savingId === it.id && (
+                              <Loader2
+                                className="w-3.5 h-3.5 animate-spin text-[#3B3E95]"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
                           <input
                             key={`${it.id}-${it.unit_cost}`}
                             type="number"
@@ -555,7 +582,8 @@ export default function CatalogPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
