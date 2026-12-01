@@ -628,14 +628,14 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
 
   return (
     <div
-      className={`flex flex-col rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] overflow-hidden ${
+      className={`flex flex-col bg-[#FFFFFF] overflow-hidden ${
         project
-          ? "h-[700px] min-h-[560px]"
-          : "h-[calc(100vh-132px)] min-h-[580px]"
+          ? "rounded-2xl border border-[#E2E8F0] h-[700px] min-h-[560px]"
+          : "flex-1 min-h-0 w-full"
       }`}
     >
       {/* Top Utility Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 sm:px-6 py-3 shrink-0 bg-[#FFFFFF]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-5 md:px-8 py-3 shrink-0 bg-[#FFFFFF]">
         <div className="flex items-center gap-2 text-[13px] text-[#475569] tabular-nums min-w-0">
           <span className="font-medium text-[#0F172A] truncate">
             {stats
@@ -1214,7 +1214,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
           </div>
 
           {/* Pinned Bottom Composer */}
-          <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 sm:px-6 py-3.5 shrink-0">
+          <div className="border-t border-[#F1F5F9] bg-[#FFFFFF] px-5 md:px-8 py-4 shrink-0">
             <div className="mx-auto w-full max-w-[780px]">
               <RagComposer
                 textareaRef={composerRef}

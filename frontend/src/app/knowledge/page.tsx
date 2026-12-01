@@ -5,9 +5,9 @@ import { RagAssistantPanel } from "@/components/RagAssistantPanel";
 
 export default function KnowledgeBasePage() {
   return (
-    <div>
+    <div className="flex flex-col h-[100dvh]">
       <WorkspaceTopbar title="Manual Teknis DuPont FilmTec™" />
-      <div className="max-w-[1160px] mx-auto px-4 md:px-8 pt-4 pb-6">
+      <div className="flex-1 min-h-0 flex flex-col">
         <RagAssistantPanel />
       </div>
     </div>

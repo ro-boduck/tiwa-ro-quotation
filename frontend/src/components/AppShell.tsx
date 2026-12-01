@@ -263,11 +263,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Main Workspace */}
         <div className="flex-1 min-w-0 flex flex-col">
           <main className="flex-1 min-w-0">{children}</main>
-
-          <footer className="max-w-[1320px] w-full mx-auto px-5 md:px-8 pb-8 pt-2 text-[12.5px] text-[#64748B] flex flex-wrap justify-between gap-3">
-            <span>PT. Tirtamakmur Wisesa Abadi (TiWA BIOWATER™)</span>
-            <span>Jl. Patih Jelantik, Central Park Kuta, Blok Techno no 3, Badung, Bali</span>
-          </footer>
         </div>
 
         {/* Auth Modal */}
