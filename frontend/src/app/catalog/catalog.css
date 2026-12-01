@@ -122,11 +122,150 @@ dialog.catalog-dialog::backdrop {
     opacity: 0;
     transform: translateY(6px) scale(0.98);
   }
+
+  .tiwa-select:open::picker(select) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+/* Progressive enhancement: Branded customizable select for modern browsers */
+@supports (appearance: base-select) {
+  .tiwa-select,
+  .tiwa-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .tiwa-select-fallback-icon {
+    display: none;
+  }
+
+  .tiwa-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-inline: 14px 12px;
+    cursor: pointer;
+    transition:
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tiwa-select-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: inherit;
+  }
+
+  .tiwa-select-value {
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .tiwa-select--sm {
+    padding-inline: 10px 10px;
+    gap: 8px;
+  }
+
+  .tiwa-select:open {
+    border-color: var(--brand-primary);
+    background-color: #f8fafc;
+  }
+
+  .tiwa-select::picker-icon {
+    color: var(--text-muted-readable);
+    flex-shrink: 0;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tiwa-select:open::picker-icon {
+    transform: rotate(180deg);
+    color: var(--brand-primary);
+  }
+
+  .tiwa-select::picker(select) {
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.14);
+    padding: 6px;
+    margin-block: 6px;
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(460px, calc(100vw - 32px));
+    max-block-size: min(360px, 60dvh);
+    overflow: auto;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    transition:
+      display 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      overlay 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  .tiwa-select:open::picker(select) {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .tiwa-select option {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tiwa-select option:hover {
+    background-color: var(--surface-subtle);
+  }
+
+  .tiwa-select option:focus-visible {
+    background-color: var(--surface-subtle);
+    outline: 2px solid var(--brand-secondary);
+    outline-offset: -2px;
+  }
+
+  .tiwa-select option:checked {
+    background-color: var(--brand-primary-soft);
+    color: var(--brand-primary);
+    font-weight: 600;
+  }
+
+  .tiwa-select option::checkmark {
+    color: var(--brand-primary);
+    font-size: 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .catalog-row,
-  dialog.catalog-dialog {
+  dialog.catalog-dialog,
+  .tiwa-select,
+  .tiwa-select::picker-icon,
+  .tiwa-select::picker(select),
+  .tiwa-select option {
     transition: none;
   }
 }

@@ -20,6 +20,8 @@ import { CategoryBlock, MasterItem } from "@/lib/types";
 
 type SortOption = "default" | "name_asc" | "cost_desc" | "cost_asc";
 
+const SelectedContent = "selectedcontent" as unknown as React.ElementType;
+
 const PRICE_SOURCE_LABELS: Record<string, string> = {
   HISTORICAL_HPP: "Historis HPP",
   SUPPLIER_PRICELIST: "Pricelist supplier",
@@ -76,6 +78,15 @@ export default function CatalogPage() {
   const [flashedId, setFlashedId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [supportsBaseSelect, setSupportsBaseSelect] = useState(false);
+
+  useEffect(() => {
+    setSupportsBaseSelect(
+      typeof CSS !== "undefined" &&
+        typeof CSS.supports === "function" &&
+        CSS.supports("appearance", "base-select")
+    );
+  }, []);
 
   const load = async (query = "") => {
     setLoading(true);
@@ -136,14 +147,6 @@ export default function CatalogPage() {
     () => [...categories].sort((a, b) => a.order - b.order),
     [categories]
   );
-
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const it of allItems) {
-      counts[it.category_code] = (counts[it.category_code] || 0) + 1;
-    }
-    return counts;
-  }, [allItems]);
 
   const filteredItems = useMemo(() => {
     const queryLower = q.trim().toLowerCase();
@@ -308,25 +311,28 @@ export default function CatalogPage() {
               </label>
               <select
                 id="catalog-category-select"
+                name="category"
                 value={catFilter}
                 onChange={(e) => {
                   setCatFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full sm:w-auto sm:max-w-[260px] h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums truncate"
+                className="tiwa-select w-full sm:w-[260px] h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
               >
-                <option value="">
-                  Semua kategori ({allItems.length.toLocaleString("id-ID")})
-                </option>
+                {supportsBaseSelect && (
+                  <button type="button" className="tiwa-select-btn">
+                    <SelectedContent className="tiwa-select-value" />
+                  </button>
+                )}
+                <option value="">Semua kategori</option>
                 {sortedCategories.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {String(c.order).padStart(2, "0")} · {c.name} (
-                    {categoryCounts[c.code] || 0})
+                    {c.name}
                   </option>
                 ))}
               </select>
               <ChevronDown
-                className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                className="tiwa-select-fallback-icon w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -338,12 +344,13 @@ export default function CatalogPage() {
               </label>
               <select
                 id="catalog-sort"
+                name="sort"
                 value={sortBy}
                 onChange={(e) => {
                   setSortBy(e.target.value as SortOption);
                   setPage(1);
                 }}
-                className="w-full sm:w-auto h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
+                className="tiwa-select w-full sm:w-[168px] h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
               >
                 <option value="default">Urutan bawaan</option>
                 <option value="name_asc">Nama A ke Z</option>
@@ -351,7 +358,7 @@ export default function CatalogPage() {
                 <option value="cost_asc">Harga terendah</option>
               </select>
               <ChevronDown
-                className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                className="tiwa-select-fallback-icon w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -616,12 +623,13 @@ export default function CatalogPage() {
               <div className="relative">
                 <select
                   id="catalog-page-size"
+                  name="pageSize"
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
                     setPage(1);
                   }}
-                  className="h-8 appearance-none pl-2.5 pr-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums"
+                  className="tiwa-select tiwa-select--sm w-[104px] h-8 appearance-none pl-2.5 pr-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] text-[13px] font-medium text-[#0F172A] bg-white tabular-nums"
                 >
                   <option value={20}>20 / hal</option>
                   <option value={25}>25 / hal</option>
@@ -629,7 +637,7 @@ export default function CatalogPage() {
                   <option value={100}>100 / hal</option>
                 </select>
                 <ChevronDown
-                  className="w-3.5 h-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                  className="tiwa-select-fallback-icon w-3.5 h-3.5 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
@@ -762,18 +770,24 @@ export default function CatalogPage() {
               <div className="relative">
                 <select
                   id="new-cat"
+                  name="newCategory"
                   value={newCat}
                   onChange={(e) => setNewCat(e.target.value)}
-                  className="tiwa-input appearance-none pr-9 text-[14px]"
+                  className="tiwa-input tiwa-select appearance-none pr-9 text-[14px]"
                 >
+                  {supportsBaseSelect && (
+                    <button type="button" className="tiwa-select-btn">
+                      <SelectedContent className="tiwa-select-value" />
+                    </button>
+                  )}
                   {sortedCategories.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {String(c.order).padStart(2, "0")} · {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
                 <ChevronDown
-                  className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  className="tiwa-select-fallback-icon w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
