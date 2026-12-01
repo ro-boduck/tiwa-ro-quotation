@@ -690,7 +690,7 @@ export default function NewProjectPage() {
       onSubmit={handleSubmit}
       noValidate
       aria-labelledby="new-project-form-heading"
-      className="flex flex-col xl:h-[100dvh] bg-[#FFFFFF]"
+      className="min-h-screen flex flex-col bg-[#FFFFFF]"
     >
       <WorkspaceTopbar
         title="Buat Penawaran"
@@ -728,9 +728,9 @@ export default function NewProjectPage() {
         }
       />
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex-1 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT PANE: RULED ARCHITECTURAL SECTIONS (ZERO FLOATING CARD CAGES) */}
-        <div className="xl:overflow-y-auto px-5 md:px-10 py-6 space-y-8 min-w-0">
+        <div className="px-5 md:px-10 py-6 space-y-8 min-w-0">
           {error && (
             <div
               role="alert"

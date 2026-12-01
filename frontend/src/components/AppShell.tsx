@@ -53,7 +53,7 @@ export function WorkspaceTopbar({
 }) {
   const { openMobileSidebar } = useWorkspaceShell();
   return (
-    <header className="h-16 px-5 md:px-8 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4 sticky top-0 z-20">
+    <header className="h-16 px-5 md:px-8 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
