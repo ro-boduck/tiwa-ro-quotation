@@ -112,10 +112,9 @@ def _chunk_text_segments(
         else:
             if current:
                 chunks.append(current.strip())
-                tail = current[-overlap_chars:].strip()
-                # Keep whole words in overlap
-                if " " in tail and len(tail) == overlap_chars:
-                    tail = tail.split(" ", 1)[1]
+                raw_tail = current[-overlap_chars:]
+                m_ws = re.search(r"\s+(\S.*)", raw_tail, re.S)
+                tail = m_ws.group(1).strip() if m_ws else raw_tail.strip()
                 current = f"{tail}\n{para}".strip() if tail else para
             else:
                 current = para

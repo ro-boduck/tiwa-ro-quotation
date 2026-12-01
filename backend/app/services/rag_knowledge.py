@@ -371,7 +371,7 @@ def _build_extractive_answer(
     lines: list[str] = []
     if project_context and project_context.get("proposal_no"):
         lines.append(
-            f"Ringkasan referensi DuPont FilmTec™ untuk proyek **{project_context.get('proposal_no')}** "
+            f"Ringkasan referensi DuPont FilmTec™ untuk proyek {project_context.get('proposal_no')} "
             f"({project_context.get('system_type', 'RO')} {project_context.get('capacity_m3_day', '')} m3/day):"
         )
     else:
@@ -382,7 +382,7 @@ def _build_extractive_answer(
         cite = f"[Form {src['form_no']}, Sec. {src['section']}, Hal. {src['page_num']}]"
         cleaned = re.sub(r"\s+", " ", src["content"]).strip()
         snippet = cleaned if len(cleaned) <= 320 else cleaned[:317].rsplit(" ", 1)[0] + "..."
-        lines.append(f"{idx}. **{src['section']}** {cite}: {snippet}")
+        lines.append(f"{idx}. {src['section']} {cite}: {snippet}")
         takeaways.append(f"{src['section']} ({cite})")
 
     return "\n\n".join(lines), takeaways

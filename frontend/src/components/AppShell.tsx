@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Daftar Proyek", icon: Folder },
   { href: "/projects/new", label: "Buat Penawaran", icon: FilePlus2 },
   { href: "/catalog", label: "Katalog Komponen", icon: Package },
-  { href: "/knowledge", label: "Manual FilmTec™ (RAG)", icon: BookOpen },
+  { href: "/knowledge", label: "Manual FilmTec™", icon: BookOpen },
   { href: "/settings", label: "API & Konfigurasi", icon: Settings },
 ];
 
@@ -247,17 +247,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <LogOut className="w-[15px] h-[15px]" strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </>
-            ) : !loginOpen ? (
+            ) : (
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
+                disabled={loginOpen}
                 className="tiwa-secondary-btn w-full"
               >
-                <KeyRound className="w-4 h-4 text-[#3B3E95]" strokeWidth={1.75} aria-hidden="true" />
-                <span>Masuk Sistem</span>
+                Masuk Sistem
               </button>
-            ) : (
-              <div className="text-xs text-[#64748B]">Menunggu login...</div>
             )}
           </div>
         </aside>

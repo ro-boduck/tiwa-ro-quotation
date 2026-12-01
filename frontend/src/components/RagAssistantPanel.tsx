@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  BookOpen,
   ChevronDown,
   ChevronUp,
-  FileText,
   Loader2,
-  Search,
-  Sparkles,
+  RotateCcw,
   Upload,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Project, RagQueryResponse, RagStatsResponse } from "@/lib/types";
 import { useWorkspaceShell } from "./AppShell";
+import {
+  BranchingReasoningChatInput,
+  BranchingReasoningStatus,
+  ReasoningBranch,
+} from "@/components/ui/branching-reasoning-chat-input";
 
 const QUICK_PROMPTS = [
   "Berapa batas klorin bebas & dosis SMBS untuk deklorinasi?",
@@ -23,22 +25,48 @@ const QUICK_PROMPTS = [
   "Batas maksimum SDI, turbidity, dan suhu operasi kontinu FilmTec™?",
 ];
 
+function toReasoningBranches(res: RagQueryResponse): ReasoningBranch[] {
+  const topSources = res.sources.slice(0, 3);
+  if (topSources.length === 0) return [];
+  const maxScore = Math.max(...topSources.map((s) => s.score), 0.001);
+  return topSources.map((src, idx) => ({
+    id: src.id,
+    title: src.section || src.doc_title,
+    meta: `Form ${src.form_no} · Hal. ${src.page_num}`,
+    note: src.excerpt,
+    score: Math.round(Math.min(99, Math.max(42, (src.score / maxScore) * 96))),
+    chosen: idx === 0,
+  }));
+}
+
 export function RagAssistantPanel({ project }: { project?: Project | null }) {
   const { user } = useWorkspaceShell();
+  const defaultQuery = project
+    ? `Apa batas operasi membran dan risiko pretreatment yang harus diperhatikan untuk proyek ${project.proposal_no}?`
+    : QUICK_PROMPTS[0];
+
   const [stats, setStats] = useState<RagStatsResponse | null>(null);
-  const [query, setQuery] = useState(
-    project
-      ? `Apa batas operasi membran dan risiko pretreatment yang harus diperhatikan untuk proyek ${project.proposal_no}?`
-      : QUICK_PROMPTS[0]
-  );
+  const [query, setQuery] = useState(defaultQuery);
   const [docIdFilter, setDocIdFilter] = useState<string>("");
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<BranchingReasoningStatus>("idle");
+  const [activePrompt, setActivePrompt] = useState<string>("");
+  const [branches, setBranches] = useState<ReasoningBranch[]>([]);
+  const [streamedAnswer, setStreamedAnswer] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RagQueryResponse | null>(null);
   const [expandedChunkIds, setExpandedChunkIds] = useState<Record<string, boolean>>({});
   const [uploading, setUploading] = useState(false);
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(true);
+
+  const runIdRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = () => {
+    timersRef.current.forEach((timer) => window.clearTimeout(timer));
+    timersRef.current = [];
+  };
 
   const loadStats = () => {
     api
@@ -48,18 +76,42 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   };
 
   useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
     loadStats();
     const onAuthChanged = () => loadStats();
     window.addEventListener("tiwa-auth-changed", onAuthChanged);
-    return () => window.removeEventListener("tiwa-auth-changed", onAuthChanged);
+    return () => {
+      window.removeEventListener("tiwa-auth-changed", onAuthChanged);
+      clearTimers();
+    };
   }, []);
+
+  const schedule = (ms: number, fn: () => void) => {
+    timersRef.current.push(window.setTimeout(fn, ms));
+  };
 
   const runQuery = async (customQuery?: string) => {
     const q = (customQuery ?? query).trim();
     if (!q) return;
-    if (customQuery) setQuery(customQuery);
-    setLoading(true);
+
+    const currentRunId = ++runIdRef.current;
+    clearTimers();
+
+    setQuery("");
+    setActivePrompt(q);
+    setBranches([]);
+    setStreamedAnswer("");
+    setResult(null);
     setError(null);
+    setStatus("branching");
+
     try {
       const res = await api.ragQuery({
         query: q,
@@ -67,12 +119,78 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         doc_id: docIdFilter || undefined,
         top_k: 5,
       });
+
+      if (runIdRef.current !== currentRunId) return;
+
+      const mappedBranches = toReasoningBranches(res);
       setResult(res);
+
+      if (reducedMotion || mappedBranches.length === 0) {
+        setBranches(mappedBranches);
+        setStreamedAnswer(res.answer);
+        setStatus("done");
+        return;
+      }
+
+      setBranches(mappedBranches.map((b) => ({ ...b, score: 0, chosen: false })));
+      schedule(80, () => {
+        if (runIdRef.current !== currentRunId) return;
+        setBranches(mappedBranches.map((b) => ({ ...b, chosen: false })));
+      });
+      schedule(540, () => {
+        if (runIdRef.current !== currentRunId) return;
+        setStatus("choosing");
+        setBranches(mappedBranches);
+      });
+
+      const totalSteps = 12;
+      for (let step = 1; step <= totalSteps; step++) {
+        schedule(880 + (step - 1) * 55, () => {
+          if (runIdRef.current !== currentRunId) return;
+          setStatus("answering");
+          setStreamedAnswer(
+            res.answer.slice(0, Math.ceil((res.answer.length * step) / totalSteps))
+          );
+        });
+      }
+
+      schedule(880 + totalSteps * 55, () => {
+        if (runIdRef.current !== currentRunId) return;
+        setStreamedAnswer(res.answer);
+        setStatus("done");
+      });
     } catch (e: unknown) {
+      if (runIdRef.current !== currentRunId) return;
+      setStatus("idle");
+      setQuery(q);
       setError(e instanceof Error ? e.message : "Gagal menjalankan query RAG");
-    } finally {
-      setLoading(false);
     }
+  };
+
+  const handleStop = () => {
+    runIdRef.current += 1;
+    clearTimers();
+    if (result) {
+      setBranches(toReasoningBranches(result));
+      setStreamedAnswer(result.answer);
+      setStatus("done");
+      return;
+    }
+    setStatus("done");
+    setQuery((prev) => prev || activePrompt);
+    setStreamedAnswer("Penelusuran manual dihentikan sebelum jawaban selesai.");
+  };
+
+  const handleReset = () => {
+    runIdRef.current += 1;
+    clearTimers();
+    setStatus("idle");
+    setActivePrompt("");
+    setBranches([]);
+    setStreamedAnswer("");
+    setResult(null);
+    setError(null);
+    setQuery(defaultQuery);
   };
 
   const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -106,26 +224,42 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   return (
     <div className="space-y-5">
       {/* Corpus Overview Card */}
-      <section className="tiwa-card space-y-4">
-        <div className="tiwa-card-head">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-[8px] bg-[#EEF2FF] text-[#3B3E95] inline-flex items-center justify-center shrink-0">
-              <BookOpen className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="tiwa-card-title">
-                Asisten Teknis DuPont FilmTec™ (RAG)
-              </h2>
-              <p className="text-[12.5px] text-[#64748B]">
-                Penelusuran &amp; sitasi langsung dari Manual Teknis FilmTec™ (45-D01504-en) dan PDS BW30 PRO-400 (45-D03742-en).
-              </p>
-            </div>
+      <section className="tiwa-card p-5 space-y-3.5">
+        <div
+          className={`tiwa-card-head ${
+            !stats?.documents?.length ? "border-b-0 pb-0" : ""
+          }`}
+        >
+          <div className="min-w-0">
+            <h2 className="tiwa-card-title">Asisten teknis DuPont FilmTec™</h2>
+            <p className="text-[12.5px] text-[#64748B]">
+              Sumber: Manual 45-D01504-en dan PDS BW30 PRO-400 (45-D03742-en).
+            </p>
           </div>
-          {stats && (
-            <span className="status-pill is-approved shrink-0">
-              {stats.total_documents} Dokumen · {stats.total_chunks} Chunk Terindeks
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label htmlFor="rag-doc-filter" className="sr-only">
+              Filter dokumen RAG
+            </label>
+            <select
+              id="rag-doc-filter"
+              value={docIdFilter}
+              onChange={(e) => setDocIdFilter(e.target.value)}
+              aria-label="Filter dokumen RAG"
+              className="tiwa-input w-auto min-w-[190px] h-9 text-[12.5px]"
+            >
+              <option value="">Semua Dokumen ({stats?.total_documents ?? 2})</option>
+              {stats?.documents.map((d) => (
+                <option key={d.doc_id} value={d.doc_id}>
+                  Form {d.form_no} ({d.chunk_count})
+                </option>
+              ))}
+            </select>
+            {stats && (
+              <span className="status-pill is-approved shrink-0">
+                {stats.total_documents} Dokumen · {stats.total_chunks} Chunk Terindeks
+              </span>
+            )}
+          </div>
         </div>
 
         {stats && stats.documents.length > 0 && (
@@ -148,70 +282,56 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
             ))}
           </div>
         )}
+      </section>
 
-        {/* Query Form */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runQuery();
-          }}
-          className="space-y-3"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px_auto] gap-2.5">
-            <div className="relative">
-              <Search
-                className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tanya standar desain FilmTec™, batas klorin, dosis SMBS, CIP scaling, atau dimensi BW30 PRO-400..."
-                className="tiwa-input pl-9"
-              />
-            </div>
-            <select
-              value={docIdFilter}
-              onChange={(e) => setDocIdFilter(e.target.value)}
-              aria-label="Filter dokumen RAG"
-              className="tiwa-input"
-            >
-              <option value="">Semua Dokumen ({stats?.total_documents ?? 2})</option>
-              {stats?.documents.map((d) => (
-                <option key={d.doc_id} value={d.doc_id}>
-                  Form {d.form_no} ({d.chunk_count})
-                </option>
-              ))}
-            </select>
+      {/* Branching Reasoning RAG Stage */}
+      <section className="space-y-3">
+        {status !== "idle" && (
+          <div className="flex flex-wrap items-center justify-end gap-2 px-1">
+            {result && status === "done" && (
+              <span className="status-pill is-approved">
+                {result.mode === "LLM_RAG"
+                  ? "Sintesis Gemini"
+                  : "Kutipan langsung"}
+              </span>
+            )}
             <button
-              type="submit"
-              disabled={loading || !query.trim()}
-              className="tiwa-primary-btn shrink-0"
+              type="button"
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium text-[#475569] hover:bg-[#EEF2FF] hover:text-[#3B3E95] transition-colors"
             >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              )}
-              <span>{loading ? "Mencari..." : "Tanya Manual (RAG)"}</span>
+              <RotateCcw className="size-3" aria-hidden="true" />
+              Reset
             </button>
           </div>
+        )}
 
-          <div className="flex flex-wrap gap-2">
-            {QUICK_PROMPTS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => runQuery(preset)}
-                className="text-[12px] px-2.5 py-1.5 rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#3B3E95] hover:text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors text-left"
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-        </form>
+        <div className="h-[440px] sm:h-[468px]">
+          <BranchingReasoningChatInput
+            status={status}
+            prompt={activePrompt}
+            branches={branches}
+            answer={streamedAnswer}
+            value={query}
+            onValueChange={setQuery}
+            onSubmit={runQuery}
+            onStop={handleStop}
+            emptyTitle="Cari batas desain dan spesifikasi FilmTec™"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {QUICK_PROMPTS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => runQuery(preset)}
+              className="text-[12px] px-2.5 py-1.5 rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#3B3E95] hover:text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors text-left"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
 
         {error && (
           <div
@@ -223,24 +343,20 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         )}
       </section>
 
-      {/* Answer + Grounded Source Citations */}
-      {result && (
+      {/* Detailed Grounded Source Citations */}
+      {result && status === "done" && (
         <section className="tiwa-card space-y-4">
           <div className="tiwa-card-head">
-            <h3 className="tiwa-card-title">Jawaban Terverifikasi Manual</h3>
-            <span className="status-pill is-approved">
-              {result.mode === "LLM_RAG" ? "Sintesis Gemini + Sitasi Manual" : "Ekstraktif Manual Terindeks"}
+            <h3 className="tiwa-card-title">Sumber kutipan</h3>
+            <span className="status-pill is-draft">
+              {result.sources.length} kutipan
             </span>
-          </div>
-
-          <div className="p-4 rounded-[10px] bg-[#F8FAFC] border border-[#E2E8F0] text-[13.5px] leading-relaxed text-[#0F172A] whitespace-pre-line">
-            {result.answer}
           </div>
 
           {result.key_takeaways.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
-                Poin Rujukan Utama
+                Poin utama
               </div>
               <ul className="list-disc pl-5 space-y-1 text-[13px] text-[#334155]">
                 {result.key_takeaways.map((tk, i) => (
@@ -251,9 +367,6 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
           )}
 
           <div className="space-y-2.5">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
-              Sumber Kutipan Manual ({result.sources.length})
-            </div>
             {result.sources.length === 0 ? (
               <div className="p-3.5 rounded-[8px] border border-[#E2E8F0] text-[13px] text-[#64748B]">
                 Tidak ada kutipan manual yang cocok untuk query ini.
@@ -267,12 +380,9 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                     className="p-3.5 rounded-[10px] border border-[#E2E8F0] bg-white space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="w-4 h-4 text-[#3B3E95] shrink-0" aria-hidden="true" />
-                        <span className="text-[13px] font-semibold text-[#0F172A]">
-                          #{idx + 1} · {src.section}
-                        </span>
-                      </div>
+                      <span className="text-[13px] font-semibold text-[#0F172A] min-w-0">
+                        #{idx + 1} · {src.section}
+                      </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="status-pill is-draft">
                           Form {src.form_no} · Hal. {src.page_num}
@@ -315,27 +425,33 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         <section className="tiwa-card space-y-3">
           <div className="tiwa-card-head">
             <div>
-              <h3 className="tiwa-card-title">Tambah Dokumen Teknis / Datasheet (PDF)</h3>
+              <h3 className="tiwa-card-title">Tambah dokumen PDF</h3>
               <p className="text-[12.5px] text-[#64748B]">
-                Unggah PDS membran lain, manual pompa Grundfos/CNP, atau standar teknis proyek ke indeks RAG lokal.
+                Unggah PDS membran atau manual pompa untuk diindeks.
               </p>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2.5 items-center">
-            <input
-              type="text"
-              value={uploadTitle}
-              onChange={(e) => setUploadTitle(e.target.value)}
-              placeholder="Judul dokumen opsional (mis. FilmTec SW30HRLE-400 PDS)"
-              className="tiwa-input"
-            />
+            <div>
+              <label htmlFor="rag-upload-title" className="sr-only">
+                Judul dokumen opsional
+              </label>
+              <input
+                id="rag-upload-title"
+                type="text"
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                placeholder="Judul dokumen opsional (mis. FilmTec SW30HRLE-400 PDS)"
+                className="tiwa-input"
+              />
+            </div>
             <label className="tiwa-secondary-btn cursor-pointer justify-center">
               {uploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Upload className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               )}
-              <span>{uploading ? "Mengindeks PDF..." : "Unggah PDF ke RAG"}</span>
+              <span>{uploading ? "Mengindeks..." : "Unggah PDF"}</span>
               <input
                 type="file"
                 accept=".pdf"

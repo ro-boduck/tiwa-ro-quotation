@@ -103,207 +103,209 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Guide Card & Section Primitives */
-.tiwa-card {
-  background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  padding: 24px;
-}
+@layer components {
+  /* Guide Card & Section Primitives */
+  .tiwa-card {
+    background: var(--surface-card);
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    padding: 24px;
+  }
 
-.tiwa-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border-default);
-}
+  .tiwa-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-default);
+  }
 
-.tiwa-card-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
+  .tiwa-card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
 
-/* Status Pills */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 6px 10px;
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
+  /* Status Pills */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
 
-.status-pill.is-idle {
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-}
+  .status-pill.is-idle {
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+  }
 
-.status-pill.is-draft {
-  background: var(--status-draft-bg);
-  color: var(--status-draft-text);
-}
+  .status-pill.is-draft {
+    background: var(--status-draft-bg);
+    color: var(--status-draft-text);
+  }
 
-.status-pill.is-pending {
-  background: var(--status-pending-bg);
-  color: var(--status-pending-text);
-}
+  .status-pill.is-pending {
+    background: var(--status-pending-bg);
+    color: var(--status-pending-text);
+  }
 
-.status-pill.is-approved {
-  background: var(--status-approved-bg);
-  color: var(--status-approved-text);
-}
+  .status-pill.is-approved {
+    background: var(--status-approved-bg);
+    color: var(--status-approved-text);
+  }
 
-.status-pill.is-rejected {
-  background: var(--status-rejected-bg);
-  color: var(--status-rejected-text);
-}
+  .status-pill.is-rejected {
+    background: var(--status-rejected-bg);
+    color: var(--status-rejected-text);
+  }
 
-/* Form Controls */
-.tiwa-input {
-  width: 100%;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-  transition: border-color 150ms ease;
-}
+  /* Form Controls */
+  .tiwa-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    background: var(--surface-card);
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 150ms ease;
+  }
 
-.tiwa-input:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
+  .tiwa-input:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
 
-.tiwa-input.is-missing {
-  border-color: var(--brand-accent);
-  background: #FFFDF7;
-}
+  .tiwa-input.is-missing {
+    border-color: var(--brand-accent);
+    background: #FFFDF7;
+  }
 
-/* Primary & Secondary Guide Buttons */
-.tiwa-primary-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 18px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background-color: var(--brand-primary);
-  color: #FFFFFF;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1;
-  transition: background-color 150ms ease;
-}
+  /* Primary & Secondary Guide Buttons */
+  .tiwa-primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 18px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background-color: var(--brand-primary);
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1;
+    transition: background-color 150ms ease;
+  }
 
-.tiwa-primary-btn:hover:not(:disabled) {
-  background-color: var(--brand-primary-hover);
-}
+  .tiwa-primary-btn:hover:not(:disabled) {
+    background-color: var(--brand-primary-hover);
+  }
 
-.tiwa-primary-btn:disabled {
-  opacity: 0.5;
-}
+  .tiwa-primary-btn:disabled {
+    opacity: 0.5;
+  }
 
-.tiwa-secondary-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background-color: var(--surface-card);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
-}
+  .tiwa-secondary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border-default);
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
 
-.tiwa-secondary-btn:hover:not(:disabled) {
-  background-color: var(--surface-subtle);
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
+  .tiwa-secondary-btn:hover:not(:disabled) {
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
 
-.tiwa-secondary-btn:disabled {
-  opacity: 0.45;
-}
+  .tiwa-secondary-btn:disabled {
+    opacity: 0.45;
+  }
 
-/* Segmented Tabs (Eval & Section Switcher) */
-.eval-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  background: var(--surface-subtle);
-  border-radius: 8px;
-  padding: 3px;
-  gap: 2px;
-}
+  /* Segmented Tabs (Eval & Section Switcher) */
+  .eval-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    background: var(--surface-subtle);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
 
-.eval-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  padding: 6px 12px;
-  transition: background-color 150ms ease, color 150ms ease;
-}
+  .eval-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
 
-.eval-tab:hover:not([aria-selected="true"]) {
-  color: var(--text-primary);
-}
+  .eval-tab:hover:not([aria-selected="true"]) {
+    color: var(--text-primary);
+  }
 
-.eval-tab[aria-selected="true"] {
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-}
+  .eval-tab[aria-selected="true"] {
+    background: var(--surface-card);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
 
-/* Gauge */
-.gauge-track {
-  position: relative;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-subtle);
-  margin-top: 6px;
-}
+  /* Gauge */
+  .gauge-track {
+    position: relative;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    margin-top: 6px;
+  }
 
-.gauge-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--brand-secondary);
-  transition: width 150ms ease;
-}
+  .gauge-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--brand-secondary);
+    transition: width 150ms ease;
+  }
 
-.gauge-fill.is-over {
-  background: var(--brand-accent);
-}
+  .gauge-fill.is-over {
+    background: var(--brand-accent);
+  }
 
-.gauge-limit-mark {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
-  width: 2px;
-  background: var(--text-primary);
+  .gauge-limit-mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: 50%;
+    width: 2px;
+    background: var(--text-primary);
+  }
 }
 
 @keyframes flashConfirm {
