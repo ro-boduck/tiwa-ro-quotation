@@ -289,6 +289,14 @@ def test_catalog_import_preview_review_and_confirm_flow(monkeypatch) -> None:
             normalize_catalog_item_name("Rucika Kelox Protec Socket PPSU 20mm")
             == "Rucika Kelox Protec Socket PPSU 20mm"
         )
+        assert (
+            normalize_catalog_item_name("Air Release Valve Vacuum Breakers 1 inch")
+            == "Air Release Valve Vacuum Breaker 1 inch"
+        )
+        assert (
+            normalize_catalog_item_name('Pressure Tank - 200 L GLOBAL Pressure Tanks C2B-200LV')
+            == "Pressure Tank - 200 L Global Pressure Tank C2B-200LV"
+        )
 
         norm_dry = client.post("/api/catalog/normalize-names?dry_run=true", headers=headers)
         assert norm_dry.status_code == 200

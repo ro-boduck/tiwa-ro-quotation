@@ -24,6 +24,10 @@ TOKEN_CANONICAL_MAP: dict[str, str] = {
     "installasi": "Instalasi",
     "alternatif": "Alternatif",
     "indikator": "Indikator",
+    "breakers": "Breaker",
+    "breaker": "Breaker",
+    "tanks": "Tank",
+    "global": "Global",
     "pipa": "Pipa",
     "fitting": "Fitting",
     "valve": "Valve",
@@ -272,6 +276,9 @@ def normalize_catalog_item_name(raw_name: str) -> str:
     s = re.sub(r"\bsch\.?\s*(\d+)\b", r"Sch. \1", s, flags=re.I)
     s = re.sub(r"\bcap\.?\s*(\d)", r"Cap. \1", s, flags=re.I)
     s = re.sub(r"\bTH\s*/\s*KEI\b", "TH/KEI", s, flags=re.I)
+    s = re.sub(r"@\s*1\s*lot\b", "@ 1 lot", s, flags=re.I)
+    s = re.sub(r"\s+x(\d)", r" x \1", s)
+    s = re.sub(r"(\d(?:/\d+)?)x\s+(\d)", r"\1 x \2", s)
     s = re.sub(r"\(\s*TEE\s+LURUS\s+BIASA\s*\)", "(Tee Lurus)", s, flags=re.I)
     s = re.sub(r"(\d)\s*,\s*(\d+\"?)", r"\1.\2", s)
 
@@ -337,19 +344,52 @@ def normalize_catalog_item_name(raw_name: str) -> str:
     return cleaned[:400]
 
 
+_POLLUTED_ALIAS_RE = re.compile(
+    r"(?:dable\b|niple\b|reduser\b|sapot\b|motorize\b|tinner\b|ventury\b|variabel\b|kontroller\b|accesories\b|installasi\b|rp\.|stock\s+gudang|alibaba|darrel|mitra\s+prodin|m3/jam|m3/hour|lt/set|½|¼|¾|Φ|Ø|breakers\b|\(toped\)|union\s+toped)",
+    re.I,
+)
+
+
+def _clean_aliases_for_item(aliases: list[str] | None, canonical_name: str) -> list[str]:
+    """Drop typo aliases, redundant typo-replacement tags, and old-name copies from aliases_json."""
+    if not aliases:
+        return []
+    cleaned: list[str] = []
+    canonical_low = canonical_name.strip().lower()
+    for raw in aliases:
+        a = str(raw).strip()
+        if not a:
+            continue
+        if _POLLUTED_ALIAS_RE.search(a):
+            continue
+        al = a.lower()
+        if al == canonical_low or normalize_catalog_item_name(a).lower() == canonical_low:
+            continue
+        if canonical_low.startswith(al) and al in ("double nipple", "motorized ball valve"):
+            continue
+        if a not in cleaned:
+            cleaned.append(a)
+    return cleaned[:15]
+
+
 def normalize_catalog_database(
     db: Session,
     *,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Normalize standard_name across all MasterItem rows while indexing original names as aliases."""
+    """Normalize standard_name across all MasterItem rows without polluting aliases_json with typos/old names."""
     items = db.query(MasterItem).order_by(MasterItem.id).all()
     changes: list[dict[str, Any]] = []
 
     for it in items:
         old_name = it.standard_name or ""
         new_name = normalize_catalog_item_name(old_name)
-        if not new_name or new_name == old_name:
+        old_aliases = list(it.aliases_json or [])
+        new_aliases = _clean_aliases_for_item(old_aliases, new_name or old_name)
+
+        name_changed = bool(new_name and new_name != old_name)
+        aliases_changed = new_aliases != old_aliases
+        if not name_changed and not aliases_changed:
             continue
 
         changes.append(
@@ -357,15 +397,16 @@ def normalize_catalog_database(
                 "id": it.id,
                 "sku_code": it.sku_code,
                 "before": old_name,
-                "after": new_name,
+                "after": new_name if name_changed else old_name,
+                "aliases_before": len(old_aliases),
+                "aliases_after": len(new_aliases),
             }
         )
         if not dry_run:
-            existing_aliases = list(it.aliases_json or [])
-            if old_name not in existing_aliases:
-                existing_aliases.append(old_name)
-            it.aliases_json = existing_aliases[:20]
-            it.standard_name = new_name
+            if name_changed:
+                it.standard_name = new_name
+            if aliases_changed:
+                it.aliases_json = new_aliases
 
     if not dry_run and changes:
         db.flush()

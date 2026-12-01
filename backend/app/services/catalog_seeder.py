@@ -141,21 +141,17 @@ def _detect_image_and_symbol(name: str, category_code: str) -> tuple[str | None,
 def _infer_aliases(name: str) -> list[str]:
     aliases: list[str] = []
     n = name.lower()
-    if "dable niple" in n:
-        aliases.extend(["Double nipple", "Double niple", name.replace("Dable", "Double")])
-    if "double niple" in n:
-        aliases.extend(["Double nipple", "Dable niple"])
-    if "reduser" in n:
-        aliases.append(name.replace("Reduser", "Reducer").replace("reduser", "reducer"))
-    if "sapot" in n:
-        aliases.append("Support Pompa")
+    if "double nipple" in n or "dable niple" in n or "double niple" in n:
+        aliases.append("Double Nipple")
     if "watermur" in n:
         aliases.append("Union Socket")
     if "sdl" in n:
         aliases.append("Sok Drat Luar / Male Union")
     if "sdd" in n:
         aliases.append("Sok Drat Dalam / Female Union")
-    if "motorize" in n:
+    if "support" in n or "sapot" in n:
+        aliases.append("Support Pompa")
+    if "motorized" in n or "motorize" in n:
         aliases.append("Motorized Ball Valve")
     return list(dict.fromkeys(aliases))
 
