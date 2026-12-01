@@ -712,11 +712,11 @@ export default function NewProjectPage() {
                 value={presetKey}
                 disabled={extracting}
                 onChange={(e) => handlePresetChange(e.target.value)}
-                className="tiwa-preset-select h-[38px] w-[176px] sm:w-[216px] appearance-none pl-3.5 pr-9 rounded-[8px] border border-[#E2E8F0] hover:border-[#CBD5E1] bg-white text-[13px] font-medium text-[#0F172A]"
+                className="tiwa-preset-select h-[38px] w-[144px] sm:w-[196px] appearance-none pl-3 pr-8 rounded-[8px] border border-[#E2E8F0] hover:border-[#CBD5E1] bg-white text-[13px] font-medium text-[#0F172A]"
               >
-                <option value="finns">Sample: Finns 96 CMD</option>
-                <option value="parewa">Sample: Parewa 6 CMD</option>
-                <option value="lab">Sample: Uji Lab Lengkap</option>
+                <option value="finns">Finns 96 CMD</option>
+                <option value="parewa">Parewa 6 CMD</option>
+                <option value="lab">Uji Lab Lengkap</option>
               </select>
               <ChevronDown
                 className="tiwa-preset-fallback-icon w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
