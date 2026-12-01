@@ -82,16 +82,35 @@ const QUICK_PILLS: Array<{
   },
 ];
 
+function getRelativeRelevance(
+  score: number,
+  maxScore: number,
+  index: number
+): { pct: number; label: string } {
+  const safeMax = Math.max(maxScore, 0.0001);
+  const rawPct = (Math.max(0, score) / safeMax) * 96;
+  const pct = Math.round(Math.min(99, Math.max(15, rawPct)));
+  const label =
+    index === 0
+      ? "Rujukan utama"
+      : pct >= 75
+        ? "Sangat relevan"
+        : pct >= 50
+          ? "Relevan"
+          : "Referensi pendukung";
+  return { pct, label };
+}
+
 function toReasoningBranches(res: RagQueryResponse): ReasoningBranch[] {
   const topSources = res.sources.slice(0, 3);
   if (topSources.length === 0) return [];
-  const maxScore = Math.max(...topSources.map((s) => s.score), 0.001);
+  const maxScore = Math.max(...res.sources.map((s) => s.score), 0.0001);
   return topSources.map((src, idx) => ({
     id: src.id,
     title: src.section || src.doc_title,
     meta: `[${idx + 1}] Form ${src.form_no}, p. ${src.page_num}`,
     note: src.excerpt,
-    score: Math.round(Math.min(99, Math.max(42, (src.score / maxScore) * 96))),
+    score: getRelativeRelevance(src.score, maxScore, idx).pct,
     chosen: idx === 0,
   }));
 }
@@ -1076,54 +1095,67 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
 
                               {refsOpen && (
                                 <ol className="mt-2.5 space-y-2.5">
-                                  {turn.sources.map((src, idx) => {
-                                    const chunkKey = `${turn.id}:${src.id}`;
-                                    const chunkExpanded = Boolean(
-                                      expandedChunks[chunkKey]
+                                  {(() => {
+                                    const maxScore = Math.max(
+                                      ...turn.sources.map((s) => s.score),
+                                      0.0001
                                     );
-                                    const isHighlighted =
-                                      highlightedRefKey === chunkKey;
-                                    return (
-                                      <li
-                                        key={src.id}
-                                        id={`ref-${turn.id}-${idx + 1}`}
-                                        className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed transition-colors duration-150 ${
-                                          isHighlighted
-                                            ? "border-[#CBD5E1] border-l-2 border-l-[#3B3E95] bg-[#EEF2FF]/45"
-                                            : "border-[#E2E8F0] bg-white"
-                                        }`}
-                                      >
-                                        <div className="text-[#0F172A]">
-                                          {formatIeeeReference(src, idx + 1)}
-                                        </div>
-                                        <div className="mt-1.5 flex items-center justify-between gap-2">
-                                          <span className="text-[13px] text-[#64748B] tabular-nums">
-                                            Skor relevansi:{" "}
-                                            {src.score.toFixed(3)}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setExpandedChunks((prev) => ({
-                                                ...prev,
-                                                [chunkKey]: !chunkExpanded,
-                                              }))
-                                            }
-                                            className="text-[13px] font-medium text-[#3B3E95] hover:underline"
-                                          >
-                                            {chunkExpanded
-                                              ? "Tutup kutipan"
-                                              : "Lihat kutipan"}
-                                          </button>
-                                        </div>
-                                        {chunkExpanded && (
-                                          <pre className="mt-2 whitespace-pre-wrap border-l-2 border-[#CBD5E1] pl-3 py-0.5 font-sans text-[13px] leading-relaxed text-[#334155]">
-                                            {src.content}
-                                          </pre>
-                                        )}
-                                      </li>
-                                    );
-                                  })}
+                                    return turn.sources.map((src, idx) => {
+                                      const chunkKey = `${turn.id}:${src.id}`;
+                                      const chunkExpanded = Boolean(
+                                        expandedChunks[chunkKey]
+                                      );
+                                      const isHighlighted =
+                                        highlightedRefKey === chunkKey;
+                                      const rel = getRelativeRelevance(
+                                        src.score,
+                                        maxScore,
+                                        idx
+                                      );
+                                      return (
+                                        <li
+                                          key={src.id}
+                                          id={`ref-${turn.id}-${idx + 1}`}
+                                          className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed transition-colors duration-150 ${
+                                            isHighlighted
+                                              ? "border-[#CBD5E1] border-l-2 border-l-[#3B3E95] bg-[#EEF2FF]/45"
+                                              : "border-[#E2E8F0] bg-white"
+                                          }`}
+                                        >
+                                          <div className="text-[#0F172A]">
+                                            {formatIeeeReference(src, idx + 1)}
+                                          </div>
+                                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                                            <span
+                                              title={`Skor gabungan kata kunci & semantik (RRF): ${src.score.toFixed(3)}`}
+                                              className="text-[13px] text-[#64748B] tabular-nums"
+                                            >
+                                              {rel.label} · Kecocokan {rel.pct}%
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setExpandedChunks((prev) => ({
+                                                  ...prev,
+                                                  [chunkKey]: !chunkExpanded,
+                                                }))
+                                              }
+                                              className="text-[13px] font-medium text-[#3B3E95] hover:underline"
+                                            >
+                                              {chunkExpanded
+                                                ? "Tutup kutipan"
+                                                : "Lihat kutipan"}
+                                            </button>
+                                          </div>
+                                          {chunkExpanded && (
+                                            <pre className="mt-2 whitespace-pre-wrap border-l-2 border-[#CBD5E1] pl-3 py-0.5 font-sans text-[13px] leading-relaxed text-[#334155]">
+                                              {src.content}
+                                            </pre>
+                                          )}
+                                        </li>
+                                      );
+                                    });
+                                  })()}
                                 </ol>
                               )}
                             </div>
