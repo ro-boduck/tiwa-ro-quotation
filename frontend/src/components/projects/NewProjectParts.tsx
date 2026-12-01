@@ -268,7 +268,7 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="lg:self-start lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-l border-t lg:border-t-0 border-[#E2E8F0] bg-[#F8FAFC] lg:overflow-y-auto p-5 lg:px-5 xl:px-6 lg:py-3 flex flex-col justify-between gap-2.5"
+      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC] xl:overflow-y-auto p-5 xl:px-6 xl:py-3 flex flex-col justify-between gap-2.5"
     >
       <div className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#E2E8F0]">

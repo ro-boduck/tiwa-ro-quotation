@@ -802,7 +802,7 @@ export default function NewProjectPage() {
         }
       />
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex-1 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT PANE: RULED ARCHITECTURAL SECTIONS (ZERO FLOATING CARD CAGES) */}
         <div className="px-5 md:px-10 py-6 space-y-8 min-w-0">
           {error && (
