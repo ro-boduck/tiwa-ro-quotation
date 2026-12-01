@@ -227,3 +227,48 @@ def test_catalog_import_preview_review_and_confirm_flow(monkeypatch) -> None:
         admin_h = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
         del_res = client.delete(f"/api/catalog/items/{after_db[0]['id']}", headers=admin_h)
         assert del_res.status_code == 200
+
+        # 6. Matrix brochure noise filter: strip asterisk zero-price rows, footer notes, and exact duplicates
+        filtered_ocr = catalog_importer._normalize_llm_rows(
+            [
+                {
+                    "standard_name": "Pipa PVC Rucika Standard AW 1/2 inch 4m",
+                    "category_code": "02_PIPA_PVC",
+                    "unit": "btg",
+                    "unit_cost": 28200,
+                    "raw_excerpt": "16 1/2 Rp 28.200",
+                },
+                {
+                    "standard_name": "Pipa PVC Rucika Standard AW 1/2 inch 4m",
+                    "category_code": "02_PIPA_PVC",
+                    "unit": "btg",
+                    "unit_cost": 28200,
+                    "raw_excerpt": "16 1/2 Rp 28.200",
+                },
+                {
+                    "standard_name": "Pipa PVC Rucika Standard D 1/2 inch 4m",
+                    "category_code": "02_PIPA_PVC",
+                    "unit": "btg",
+                    "unit_cost": 0,
+                    "raw_excerpt": "16 1/2 * ",
+                },
+                {
+                    "standard_name": "Khusus Wilayah Medan",
+                    "category_code": "02_PIPA_PVC",
+                    "unit": "pcs",
+                    "unit_cost": 0,
+                    "raw_excerpt": "* Khusus Wilayah Medan",
+                },
+                {
+                    "standard_name": "Rucika Standard Brochure Banner",
+                    "category_code": "02_PIPA_PVC",
+                    "unit": "btg",
+                    "unit_cost": 0,
+                    "raw_excerpt": "RUCIKA Standard",
+                },
+            ],
+            default_category_code=None,
+            extractor_tag="MULTIMODAL_OCR",
+        )
+        assert len(filtered_ocr) == 1
+        assert filtered_ocr[0]["unit_cost"] == 28200.0
