@@ -329,3 +329,17 @@ export interface CatalogImportConfirmResponse {
   file_name: string;
   items: MasterItem[];
 }
+
+export interface ProjectBriefParseResponse {
+  system_type: "BWRO" | "SWRO" | null;
+  capacity_m3_day: number | null;
+  raw_tds_ppm: number | null;
+  source_water_type: "BOREHOLE" | "PDAM" | "SURFACE" | "SEAWATER" | null;
+  power_supply: "1ph_220v" | "3ph_380v" | null;
+  is_coastal_corrosive: boolean | null;
+  include_distribution_system: boolean | null;
+  client_name: string | null;
+  recommended_modules: Record<string, boolean>;
+  applied_points: string[];
+  extractor_mode: string;
+}

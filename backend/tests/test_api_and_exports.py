@@ -136,3 +136,62 @@ def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
 
         # Clean up temporary test project
         assert client.delete(f"/api/projects/{new_id}", headers=headers).status_code == 200
+
+
+def test_project_brief_parse_and_field_notes_narrative() -> None:
+    with TestClient(app) as client:
+        login_res = client.post("/api/auth/login", json={"username": "engineer", "password": "tiwa2026"})
+        assert login_res.status_code == 200
+        headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+        brief_res = client.post(
+            "/api/projects/parse-brief",
+            json={
+                "notes": (
+                    "Klien Hotel Ombak Pesisir di pinggir pantai butuh BWRO 50 m3/hari "
+                    "TDS 3500 ppm, listrik 1 phase 220V, air sumur bor agak keruh dan berbau besi, "
+                    "sertakan UV sterilizer dan pompa distribusi."
+                ),
+                "current_system_type": "BWRO",
+                "current_capacity_m3_day": 96.0,
+            },
+            headers=headers,
+        )
+        assert brief_res.status_code == 200
+        parsed = brief_res.json()
+        assert parsed["system_type"] == "BWRO"
+        assert parsed["capacity_m3_day"] == 50.0
+        assert parsed["raw_tds_ppm"] == 3500.0
+        assert parsed["source_water_type"] == "BOREHOLE"
+        assert parsed["power_supply"] == "1ph_220v"
+        assert parsed["is_coastal_corrosive"] is True
+        assert parsed["include_distribution_system"] is True
+        assert parsed["recommended_modules"].get("uv_sterilizer") is True
+        assert parsed["recommended_modules"].get("sand_filter") is True
+        assert parsed["recommended_modules"].get("manganese_filter") is True
+        assert len(parsed["applied_points"]) >= 4
+
+        create_res = client.post(
+            "/api/projects",
+            json={
+                "proposal_no": "TEST-BRIEF-01",
+                "client_name": "PT TEST BRIEF",
+                "system_type": "BWRO",
+                "capacity_m3_day": 50.0,
+                "raw_tds_ppm": 3500.0,
+                "pricing_mode": "TIWA_ACTUAL",
+                "field_notes_json": {
+                    "power_supply": "1ph_220v",
+                    "is_coastal_corrosive": True,
+                    "include_distribution_system": True,
+                    "notes": "Lokasi pesisir pantai dengan ruang panel terbatas dan permintaan UV post-treatment.",
+                },
+                "auto_generate_bom": True,
+            },
+            headers=headers,
+        )
+        assert create_res.status_code == 200
+        created = create_res.json()
+        assert created["field_notes_json"]["notes"].startswith("Lokasi pesisir pantai")
+        assert created["narrative_json"]["treatment_justification"]
+        assert client.delete(f"/api/projects/{created['id']}", headers=headers).status_code == 200

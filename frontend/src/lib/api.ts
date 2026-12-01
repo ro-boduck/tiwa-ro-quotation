@@ -9,6 +9,7 @@ import {
   MarketplaceSearchResponse,
   MasterItem,
   Project,
+  ProjectBriefParseResponse,
   RagDeleteResponse,
   RagQueryResponse,
   RagSourceChunk,
@@ -157,6 +158,15 @@ export const api = {
         trigger_reason: string;
       }[];
     }>("/api/projects/evaluate-rules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  parseProjectBrief: (payload: {
+    notes: string;
+    current_system_type?: "BWRO" | "SWRO";
+    current_capacity_m3_day?: number;
+  }) =>
+    req<ProjectBriefParseResponse>("/api/projects/parse-brief", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

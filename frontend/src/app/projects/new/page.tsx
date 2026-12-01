@@ -3,7 +3,7 @@
 import "./new-project.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Loader2, Sparkles } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import {
@@ -107,6 +107,11 @@ export default function NewProjectPage() {
   const [powerSupply, setPowerSupply] = useState("3ph_380v");
   const [isCoastal, setIsCoastal] = useState(false);
   const [includeDist, setIncludeDist] = useState(true);
+  const [projectNotes, setProjectNotes] = useState("");
+  const [parsingBrief, setParsingBrief] = useState(false);
+  const [briefApplied, setBriefApplied] = useState<string[]>([]);
+  const [briefErr, setBriefErr] = useState<string | null>(null);
+  const briefOverridesRef = useRef<Record<string, boolean>>({});
 
   const [rulePreview, setRulePreview] = useState<{
     active_modules: Record<string, boolean>;
@@ -268,7 +273,7 @@ export default function NewProjectPage() {
         },
       });
       setRulePreview(res);
-      setActiveModules(res.active_modules);
+      setActiveModules({ ...res.active_modules, ...briefOverridesRef.current });
     } catch {
       // Re-evaluates after login
     } finally {
@@ -462,6 +467,64 @@ export default function NewProjectPage() {
     }
   };
 
+  const handleAnalyzeBrief = async () => {
+    const trimmed = projectNotes.trim();
+    if (trimmed.length < 3 || parsingBrief) return;
+    setParsingBrief(true);
+    setBriefErr(null);
+    try {
+      const res = await api.parseProjectBrief({
+        notes: trimmed,
+        current_system_type: systemType,
+        current_capacity_m3_day: capacityCmd,
+      });
+      if (res.client_name) {
+        setClientName(res.client_name);
+        setFieldErrors((prev) => ({ ...prev, clientName: undefined }));
+      }
+      if (res.system_type) setSystemType(res.system_type);
+      if (res.capacity_m3_day != null) {
+        setCapacityCmd(res.capacity_m3_day);
+        const pFlow = Number((res.capacity_m3_day / 24).toFixed(2));
+        setProductFlow(pFlow);
+        if (recoveryPct > 0) {
+          setFeedFlow(Number((pFlow / (recoveryPct / 100)).toFixed(2)));
+        }
+      }
+      if (res.raw_tds_ppm != null) setRawTds(res.raw_tds_ppm);
+      if (res.source_water_type) setSourceWaterType(res.source_water_type);
+      if (res.power_supply) setPowerSupply(res.power_supply);
+      if (res.is_coastal_corrosive !== null) {
+        setIsCoastal(res.is_coastal_corrosive);
+      }
+      if (res.include_distribution_system !== null) {
+        setIncludeDist(res.include_distribution_system);
+      }
+      const modOverrides = res.recommended_modules || {};
+      if (Object.keys(modOverrides).length > 0) {
+        briefOverridesRef.current = {
+          ...briefOverridesRef.current,
+          ...modOverrides,
+        };
+        setActiveModules((prev) => ({ ...(prev || {}), ...modOverrides }));
+      }
+      setBriefApplied(res.applied_points || []);
+      if (res.applied_points && res.applied_points.length > 0) {
+        showToast(`${res.applied_points.length} parameter diterapkan dari catatan`);
+      } else {
+        showToast("Catatan tersimpan untuk diproses saat penyusunan penawaran");
+      }
+    } catch (e: unknown) {
+      setBriefErr(
+        e instanceof Error
+          ? e.message
+          : "Gagal memproses catatan proyek dengan LLM"
+      );
+    } finally {
+      setParsingBrief(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: { proposalNo?: string; clientName?: string } = {};
@@ -526,6 +589,7 @@ export default function NewProjectPage() {
           product_tank_capacity_l: 2000,
           product_tank_qty: Math.max(1, Math.ceil(capacityCmd / 20)),
           include_distribution_system: includeDist,
+          notes: projectNotes.trim(),
         },
         active_modules_json: activeModules,
         auto_generate_bom: true,
@@ -776,6 +840,72 @@ export default function NewProjectPage() {
                 onFileSelected={(f) => handleFileExtract(null, f)}
                 onClear={() => setLabFeedback(IDLE_UPLOAD)}
               />
+            </div>
+          </section>
+
+          {/* 1B. CATATAN KLIEN & KONDISI LAPANGAN (OPSIONAL) */}
+          <section
+            aria-labelledby="project-notes-label"
+            className="pt-7 border-t border-[#E2E8F0] space-y-3"
+          >
+            <div>
+              <label
+                id="project-notes-label"
+                htmlFor="project-notes-input"
+                className="block text-[15px] font-semibold text-[#0F172A]"
+              >
+                Catatan Kebutuhan &amp; Kondisi Lapangan
+              </label>
+              <p className="mt-1 text-[13px] text-[#475569] max-w-[65ch]">
+                Opsional. Jelaskan permintaan klien, sumber air, keterbatasan
+                listrik, atau kondisi lokasi untuk diproses oleh AI ke parameter
+                teknis dan narasi proposal.
+              </p>
+            </div>
+
+            <textarea
+              id="project-notes-input"
+              name="projectNotes"
+              rows={3}
+              value={projectNotes}
+              onChange={(e) => {
+                setProjectNotes(e.target.value);
+                if (briefErr) setBriefErr(null);
+              }}
+              placeholder="Contoh: Klien resort di area pesisir membutuhkan BWRO 50 m³/hari, daya terbatas 1 phase 220V, air sumur bor agak keruh, sertakan UV sterilizer dan tangki distribusi."
+              className="tiwa-input text-[14px] h-auto min-h-[88px] py-2.5 leading-relaxed resize-y"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleAnalyzeBrief}
+                disabled={parsingBrief || projectNotes.trim().length < 3}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-[#CBD5E1] bg-white text-[13px] font-medium text-[#0F172A] hover:border-[#2E3192] hover:text-[#2E3192] hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,color] duration-150"
+              >
+                {parsingBrief ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#2E3192]" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-4 h-4 text-[#2E3192]" aria-hidden="true" />
+                )}
+                <span>
+                  {parsingBrief
+                    ? "Menganalisis catatan..."
+                    : "Analisis & Isi Parameter"}
+                </span>
+              </button>
+
+              {briefErr && (
+                <p role="alert" className="text-[13px] text-[#B91C1C]">
+                  {briefErr}
+                </p>
+              )}
+
+              {!briefErr && briefApplied.length > 0 && (
+                <p className="text-[13px] text-[#15803D]">
+                  Diterapkan: {briefApplied.join(" · ")}
+                </p>
+              )}
             </div>
           </section>
 
@@ -1634,6 +1764,7 @@ export default function NewProjectPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      briefOverridesRef.current = {};
                       refreshRules();
                       showToast("Status modul dikembalikan ke hasil otomatis.");
                     }}
@@ -1682,6 +1813,9 @@ export default function NewProjectPage() {
                                       aria-pressed={isAct}
                                       onClick={() => {
                                         const next = !isAct;
+                                        if (m.id in briefOverridesRef.current) {
+                                          briefOverridesRef.current[m.id] = next;
+                                        }
                                         setActiveModules({
                                           ...activeModules,
                                           [m.id]: next,

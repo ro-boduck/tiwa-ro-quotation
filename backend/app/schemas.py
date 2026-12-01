@@ -534,3 +534,23 @@ class CatalogImportConfirmResponse(BaseModel):
     total_committed: int = 0
     file_name: str
     items: list[MasterItemOut] = Field(default_factory=list)
+
+
+class ProjectBriefParseRequest(BaseModel):
+    notes: str = Field(..., min_length=3, max_length=4000)
+    current_system_type: Literal["BWRO", "SWRO"] = "BWRO"
+    current_capacity_m3_day: float = 96.0
+
+
+class ProjectBriefParseResponse(BaseModel):
+    system_type: Literal["BWRO", "SWRO"] | None = None
+    capacity_m3_day: float | None = None
+    raw_tds_ppm: float | None = None
+    source_water_type: Literal["BOREHOLE", "PDAM", "SURFACE", "SEAWATER"] | None = None
+    power_supply: Literal["1ph_220v", "3ph_380v"] | None = None
+    is_coastal_corrosive: bool | None = None
+    include_distribution_system: bool | None = None
+    client_name: str | None = None
+    recommended_modules: dict[str, bool] = Field(default_factory=dict)
+    applied_points: list[str] = Field(default_factory=list)
+    extractor_mode: str = "DETERMINISTIC_BRIEF"

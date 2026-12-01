@@ -22,6 +22,8 @@ from app.schemas import (
     ProjectBomItemOut,
     ProjectBomItemUpdate,
     ProjectCreate,
+    ProjectBriefParseRequest,
+    ProjectBriefParseResponse,
     ProjectListOut,
     ProjectOut,
     ProjectUpdate,
@@ -30,7 +32,12 @@ from app.services.calculator import calculate_project_summary, compute_line_tota
 from app.services.consistency_checker import run_consistency_audit
 from app.services.copilot import execute_copilot_instruction
 from app.services.decision_engine import evaluate_process_rules, generate_recommended_bom
-from app.services.extractor_llm import extract_lab_certificate, generate_technical_narrative, parse_projection_file
+from app.services.extractor_llm import (
+    extract_lab_certificate,
+    generate_technical_narrative,
+    parse_project_brief,
+    parse_projection_file,
+)
 
 
 router = APIRouter(prefix="/api/projects", tags=["Projects"])
@@ -202,6 +209,14 @@ def preview_decision_rules(payload: dict[str, Any], _user: User = Depends(get_cu
     )
 
 
+@router.post("/parse-brief", response_model=ProjectBriefParseResponse)
+async def parse_project_brief_endpoint(
+    payload: ProjectBriefParseRequest,
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    return await parse_project_brief(payload.notes)
+
+
 @router.post("", response_model=ProjectOut)
 async def create_project(
     payload: ProjectCreate,
@@ -220,6 +235,8 @@ async def create_project(
             "capacity_m3_day": payload.capacity_m3_day,
             "wetted_material": rule_eval["wetted_material"],
             "active_modules": modules,
+            "is_coastal_corrosive": bool((payload.field_notes_json or {}).get("is_coastal_corrosive", False)),
+            "field_notes": str((payload.field_notes_json or {}).get("notes") or "")[:2000],
         }
     )
 
