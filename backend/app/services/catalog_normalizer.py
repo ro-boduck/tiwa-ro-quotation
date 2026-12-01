@@ -140,7 +140,7 @@ TOKEN_CANONICAL_MAP: dict[str, str] = {
     "bar": "Bar",
     "head": "Head",
     "cap.": "Cap.",
-    "incl": "incl.",
+    "incl": "incl",
     "toped": "Marketplace",
     "onda": "Onda",
     "danfoss": "Danfoss",
@@ -328,6 +328,7 @@ def normalize_catalog_item_name(raw_name: str) -> str:
         out_words.append(f"{lead}{repl}{trail}")
 
     cleaned = " ".join(out_words)
+    cleaned = re.sub(r"\.\.+", ".", cleaned)
     cleaned = re.sub(r"\bPacking Size\b", "Packing", cleaned, flags=re.I)
     cleaned = re.sub(r"\bPP-R\b", "PP-R", cleaned)
     cleaned = re.sub(r"\s+,", ",", cleaned)

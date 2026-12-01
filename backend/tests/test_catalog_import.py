@@ -293,3 +293,6 @@ def test_catalog_import_preview_review_and_confirm_flow(monkeypatch) -> None:
         norm_dry = client.post("/api/catalog/normalize-names?dry_run=true", headers=headers)
         assert norm_dry.status_code == 200
         assert "changed_count" in norm_dry.json()
+        # Verify idempotency on any sample
+        sample_in = 'FRP 3072 Cap.7-12 m3/hour Nanotec : T&B Opening Size 4", incl Strainer'
+        assert normalize_catalog_item_name(normalize_catalog_item_name(sample_in)) == normalize_catalog_item_name(sample_in)
