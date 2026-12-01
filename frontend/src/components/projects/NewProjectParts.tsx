@@ -268,10 +268,10 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC]/80 xl:overflow-y-auto p-5 xl:px-6 xl:py-3.5 flex flex-col justify-between gap-3"
+      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC]/80 xl:overflow-y-auto p-5 xl:px-6 xl:py-3 flex flex-col justify-between gap-2.5"
     >
-      <div className="space-y-3">
-        <div className="flex items-baseline justify-between gap-3 pb-2.5 border-b border-[#E2E8F0]">
+      <div className="space-y-2.5">
+        <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#E2E8F0]">
           <div>
             <div className="text-[13px] font-medium text-[#475569]">
               Target kapasitas ({systemType})
@@ -312,7 +312,7 @@ export function TelemetryRail({
           </div>
         </div>
 
-        <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 gap-x-3 text-[13px] pt-2.5 border-t border-[#E2E8F0]">
+        <dl className="grid grid-cols-[1fr_auto] gap-y-1 gap-x-3 text-[13px] pt-2 border-t border-[#E2E8F0]">
           <dt className="text-[#475569]">Raw Water TDS</dt>
           <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
             {rawTds.toLocaleString("id-ID")} ppm
@@ -353,7 +353,7 @@ export function TelemetryRail({
                 <li>
                   <span>{missingParams.length} parameter lab belum terisi: </span>
                   {missingParams.map((mp, idx) => (
-                    <React.Fragment key={mp.key}>
+                    <span key={mp.key} className="whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onFocusMissing(mp.inputId)}
@@ -362,7 +362,7 @@ export function TelemetryRail({
                         {mp.label}
                       </button>
                       {idx < missingParams.length - 1 ? ", " : "."}
-                    </React.Fragment>
+                    </span>
                   ))}
                 </li>
               )}
