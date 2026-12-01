@@ -8,6 +8,7 @@ _CITATION_RE = re.compile(
     r"\[\s*Form\b(?:\s+No\.?)?\s*:?\s*([^,;\]]+?)(?:\s*[,;]\s*([^\]]*))?\s*\]",
     re.IGNORECASE,
 )
+_IEEE_CITE_RE = re.compile(r"(?<!\])\[(\d+(?:\s*,\s*\d+)*)\](?!\()")
 _PAGE_RE = re.compile(
     r"\b(?:Hal\.?|Halaman|Page|pp?\.?)\s*(\d+)\b",
     re.IGNORECASE,
@@ -63,7 +64,7 @@ def _repair_spacing_after_strip(text: str) -> str:
 
 
 def _verify_single_text(
-    text: str, valid_pairs: set[tuple[str, int]]
+    text: str, valid_pairs: set[tuple[str, int]], source_count: int = 0
 ) -> tuple[str, int, int, int]:
     if not text:
         return "", 0, 0, 0
@@ -72,7 +73,7 @@ def _verify_single_text(
     verified = 0
     removed = 0
 
-    def _replace(match: re.Match[str]) -> str:
+    def _replace_form(match: re.Match[str]) -> str:
         nonlocal total, verified, removed
         total += 1
         form_key, page_num = _extract_form_and_page(match)
@@ -82,7 +83,23 @@ def _verify_single_text(
         removed += 1
         return ""
 
-    replaced = _CITATION_RE.sub(_replace, text)
+    def _replace_ieee(match: re.Match[str]) -> str:
+        nonlocal total, verified, removed
+        nums = [int(p.strip()) for p in match.group(1).split(",") if p.strip().isdigit()]
+        kept: list[str] = []
+        for n in nums:
+            total += 1
+            if 1 <= n <= source_count:
+                verified += 1
+                kept.append(str(n))
+            else:
+                removed += 1
+        if not kept:
+            return ""
+        return f"[{', '.join(kept)}]"
+
+    replaced = _CITATION_RE.sub(_replace_form, text)
+    replaced = _IEEE_CITE_RE.sub(_replace_ieee, replaced)
     if removed > 0:
         replaced = _repair_spacing_after_strip(replaced)
     return replaced, total, verified, removed
@@ -93,15 +110,16 @@ def verify_and_clean_citations(
     sources: list[dict[str, Any]],
     takeaways: list[str] | None = None,
 ) -> tuple[str, list[str], dict[str, Any]]:
-    """Verify inline ``[Form ..., Hal. ...]`` citations against Top-K sources and strip fabricated ones.
+    """Verify inline IEEE ``[1]`` and ``[Form ..., Hal. ...]`` citations against Top-K sources.
 
     Returns ``(cleaned_answer, cleaned_takeaways, metrics)`` where ``metrics`` contains
     ``total_citations``, ``verified_citations``, ``removed_citations``, and ``faithfulness``.
     """
     valid_pairs = _build_valid_citation_pairs(sources)
+    source_count = len(sources or [])
 
     cleaned_answer, total_cites, verified_cites, removed_cites = _verify_single_text(
-        str(answer_text or ""), valid_pairs
+        str(answer_text or ""), valid_pairs, source_count
     )
 
     cleaned_takeaways: list[str] = []
@@ -109,7 +127,9 @@ def verify_and_clean_citations(
         raw_item = str(item or "").strip()
         if not raw_item:
             continue
-        cleaned_item, t_tot, t_ver, t_rem = _verify_single_text(raw_item, valid_pairs)
+        cleaned_item, t_tot, t_ver, t_rem = _verify_single_text(
+            raw_item, valid_pairs, source_count
+        )
         total_cites += t_tot
         verified_cites += t_ver
         removed_cites += t_rem

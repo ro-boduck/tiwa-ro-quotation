@@ -572,3 +572,17 @@ def test_verify_and_clean_citations_guardrail() -> None:
     assert metrics_mix["verified_citations"] == 2
     assert metrics_mix["removed_citations"] == 6
     assert metrics_mix["faithfulness"] == pytest.approx(2 / 8, abs=1e-4)
+
+    # 3. IEEE numeric citations [1], [1, 2] keep valid indices (1..len(sources)) and strip out-of-range [99]
+    ieee_text = "Klorin bebas < 0.1 ppm [1], coupler 313198 [1, 2], dan angka palsu [99] atau [2, 88]."
+    cleaned_ieee, tk_ieee, metrics_ieee = rag_guardrails.verify_and_clean_citations(
+        ieee_text,
+        sources,
+        takeaways=["Valid IEEE [1]", "Invalid IEEE [99]"],
+    )
+    assert cleaned_ieee == "Klorin bebas < 0.1 ppm [1], coupler 313198 [1, 2], dan angka palsu atau [2]."
+    assert tk_ieee == ["Valid IEEE [1]", "Invalid IEEE"]
+    assert metrics_ieee["total_citations"] == 8
+    assert metrics_ieee["verified_citations"] == 5
+    assert metrics_ieee["removed_citations"] == 3
+    assert metrics_ieee["faithfulness"] == pytest.approx(5 / 8, abs=1e-4)

@@ -645,19 +645,18 @@ def _build_extractive_answer(
     lines: list[str] = []
     if project_context and project_context.get("proposal_no"):
         lines.append(
-            f"Ringkasan referensi DuPont FilmTec™ untuk proyek {project_context.get('proposal_no')} "
-            f"({project_context.get('system_type', 'RO')} {project_context.get('capacity_m3_day', '')} m3/day):"
+            f"### Ringkasan teknis proyek {project_context.get('proposal_no')} "
+            f"({project_context.get('system_type', 'RO')} {project_context.get('capacity_m3_day', '')} m3/day)"
         )
     else:
-        lines.append("Ringkasan teknis berdasarkan referensi resmi DuPont FilmTec™:")
+        lines.append("### Ringkasan teknis manual DuPont FilmTec™")
 
     takeaways: list[str] = []
     for idx, src in enumerate(sources[:3], start=1):
-        cite = f"[Form {src['form_no']}, Sec. {src['section']}, Hal. {src['page_num']}]"
         cleaned = re.sub(r"\s+", " ", src["content"]).strip()
         snippet = cleaned if len(cleaned) <= 320 else cleaned[:317].rsplit(" ", 1)[0] + "..."
-        lines.append(f"{idx}. {src['section']} {cite}: {snippet}")
-        takeaways.append(f"{src['section']} ({cite})")
+        lines.append(f"- **{src['section']}** [{idx}]: {snippet}")
+        takeaways.append(f"{src['section']} (Form {src['form_no']}, Hal. {src['page_num']}) [{idx}]")
 
     return "\n\n".join(lines), takeaways
 
@@ -837,18 +836,19 @@ async def answer_rag_question(
 
     if sources:
         context_blocks = [
-            f"SOURCE [{s['form_no']} | {s['section']} | Page {s['page_num']}]:\n{s['content']}"
-            for s in sources
+            f"SOURCE [{idx}] | Form No.: {s['form_no']} | Section: {s['section']} | Page: {s['page_num']}:\n{s['content']}"
+            for idx, s in enumerate(sources, start=1)
         ]
         proj_block = f"\n<project_context>\n{proj_summary}\n</project_context>\n" if proj_summary else ""
         prompt = (
             "Anda adalah Senior RO Process Engineer PT Tirtamakmur Wisesa Abadi (TiWA BIOWATER™). "
-            "Jawab pertanyaan teknis pengguna DALAM BAHASA INDONESIA profesional secara akurat dan ringkas "
+            "Jawab pertanyaan teknis pengguna DALAM BAHASA INDONESIA profesional secara akurat, terstruktur, dan mudah dipindai "
             "HANYA berdasarkan kutipan dokumen DuPont FilmTec™ di dalam <retrieved_manual_excerpts>.\n"
-            "ATURAN KETAT:\n"
-            "1. Wajib sertakan sitasi inline format [Form <form_no>, Sec. <section>, Hal. <page_num>] untuk setiap angka batas, rumus, bahan kimia, atau part number.\n"
-            "2. Dilarang keras mengarang angka spesifikasi di luar kutipan.\n"
-            "3. Jika informasi tidak lengkap dalam kutipan, nyatakan batasannya dengan jujur.\n"
+            "ATURAN FORMAT & SITASI IEEE:\n"
+            "1. Susun `answer` dalam Markdown yang rapi: buka dengan 1 paragraf jawaban inti, lalu gunakan subjudul singkat (`###`), poin bullet (`-`), huruf tebal (`**...**`) untuk angka batas/dosis/part number, dan tabel Markdown jika membandingkan beberapa parameter.\n"
+            f"2. Gunakan format sitasi inline **IEEE** bernomor `[1]`, `[2]`, dst. (rentang `[1]` sampai `[{len(sources)}]`) sesuai nomor `SOURCE [n]` untuk setiap angka batas, rumus, bahan kimia, atau part number. Jangan menulis daftar pustaka di akhir `answer` karena daftar referensi IEEE akan dirender terpisah.\n"
+            "3. Dilarang keras mengarang angka spesifikasi di luar kutipan atau menulis nomor sitasi di luar rentang sumber.\n"
+            "4. Jika informasi tidak lengkap dalam kutipan, nyatakan batasannya dengan jujur.\n"
             f"{proj_block}"
             f"<question>{raw_query}</question>\n"
             "<retrieved_manual_excerpts>\n"

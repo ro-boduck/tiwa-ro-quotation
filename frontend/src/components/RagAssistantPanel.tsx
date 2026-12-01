@@ -1,35 +1,85 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import * as React from "react";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
+  FileText,
+  FolderOpen,
+  GitFork,
   Loader2,
+  Pencil,
+  Plus,
   RotateCcw,
+  Search,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
+  Wrench,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   Project,
   RagDocumentMeta,
   RagQueryResponse,
+  RagSourceChunk,
   RagStatsResponse,
   RagUploadStatusResponse,
 } from "@/lib/types";
 import { useWorkspaceShell } from "./AppShell";
+import { TiwaEmblem } from "./YugaGraphics";
+import { ReasoningBranch } from "@/components/ui/branching-reasoning-chat-input";
+import { RagComposer } from "@/components/rag/rag-composer";
 import {
-  BranchingReasoningChatInput,
-  BranchingReasoningStatus,
-  ReasoningBranch,
-} from "@/components/ui/branching-reasoning-chat-input";
+  RagMarkdownContent,
+  formatIeeeReference,
+  normalizeLegacyCitationsToIeee,
+} from "@/components/rag/rag-markdown";
 
-const QUICK_PROMPTS = [
-  "Berapa batas klorin bebas & dosis SMBS untuk deklorinasi?",
-  "Spesifikasi & batas tekanan maksimal membran BW30 PRO-400 + part number coupler?",
-  "Kapan material pipa harus naik dari SS316L ke SS904L / 254SMO?",
-  "Prosedur CIP untuk kerak kalsium karbonat, silika, dan biofouling?",
-  "Batas maksimum SDI, turbidity, dan suhu operasi kontinu FilmTec™?",
+type TurnStatus = "branching" | "choosing" | "answering" | "done" | "error";
+
+type RagChatTurn = {
+  id: string;
+  prompt: string;
+  status: TurnStatus;
+  branches: ReasoningBranch[];
+  answer: string;
+  mode: string;
+  keyTakeaways: string[];
+  sources: RagSourceChunk[];
+  error?: string | null;
+};
+
+const QUICK_PILLS: Array<{
+  label: string;
+  prompt: string;
+  icon: "search" | "shield" | "wrench" | "sparkles";
+}> = [
+  {
+    label: "Batas Klorin & SMBS",
+    prompt: "Berapa batas klorin bebas & dosis SMBS untuk deklorinasi?",
+    icon: "shield",
+  },
+  {
+    label: "Spesifikasi BW30",
+    prompt:
+      "Spesifikasi & batas tekanan maksimal membran BW30 PRO-400 + part number coupler?",
+    icon: "search",
+  },
+  {
+    label: "Material SS904L",
+    prompt: "Kapan material pipa harus naik dari SS316L ke SS904L / 254SMO?",
+    icon: "wrench",
+  },
+  {
+    label: "Prosedur CIP & SDI",
+    prompt:
+      "Prosedur CIP untuk kerak kalsium karbonat, silika, dan biofouling serta batas maksimum SDI?",
+    icon: "sparkles",
+  },
 ];
 
 function toReasoningBranches(res: RagQueryResponse): ReasoningBranch[] {
@@ -39,44 +89,164 @@ function toReasoningBranches(res: RagQueryResponse): ReasoningBranch[] {
   return topSources.map((src, idx) => ({
     id: src.id,
     title: src.section || src.doc_title,
-    meta: `Form ${src.form_no} · Hal. ${src.page_num}`,
+    meta: `[${idx + 1}] Form ${src.form_no}, p. ${src.page_num}`,
     note: src.excerpt,
     score: Math.round(Math.min(99, Math.max(42, (src.score / maxScore) * 96))),
     chosen: idx === 0,
   }));
 }
 
+function legacyCopyText(text: string): boolean {
+  const prevFocus = document.activeElement as HTMLElement | null;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(ta);
+  ta.select();
+  try {
+    return document.execCommand("copy");
+  } finally {
+    ta.remove();
+    prevFocus?.focus({ preventScroll: true });
+  }
+}
+
+function CopyActionButton({
+  text,
+  label,
+  className = "",
+}: {
+  text: string;
+  label: string;
+  className?: string;
+}) {
+  const [status, setStatus] = React.useState<"idle" | "copied" | "failed">(
+    "idle"
+  );
+  const [announcement, setAnnouncement] = React.useState("");
+  const timerRef = React.useRef<number | null>(null);
+  const lastMsgRef = React.useRef("");
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    if (!text.trim()) return;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = legacyCopyText(text);
+    }
+
+    let msg = ok ? "Tersalin" : "Gagal menyalin";
+    if (msg === lastMsgRef.current) msg += "\u00A0";
+    lastMsgRef.current = msg;
+
+    setStatus(ok ? "copied" : "failed");
+    setAnnouncement(msg);
+    timerRef.current = window.setTimeout(() => {
+      setStatus("idle");
+      setAnnouncement("");
+    }, 2000);
+  };
+
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={label}
+        title={label}
+        className={`inline-flex min-w-[28px] min-h-[28px] items-center justify-center rounded-md px-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150 ${className}`}
+      >
+        {status === "copied" ? (
+          <Check className="size-3.5 text-[#15803D]" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        )}
+      </button>
+      <span
+        role="status"
+        className={`text-[13px] font-medium transition-opacity duration-150 ${
+          status === "copied"
+            ? "opacity-100 text-[#15803D]"
+            : status === "failed"
+              ? "opacity-100 text-[#B91C1C]"
+              : "opacity-0"
+        }`}
+      >
+        {announcement}
+      </span>
+    </span>
+  );
+}
+
+function QuickPillIcon({ name }: { name: "search" | "shield" | "wrench" | "sparkles" }) {
+  if (name === "shield") {
+    return <ShieldCheck className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
+  }
+  if (name === "wrench") {
+    return <Wrench className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
+  }
+  if (name === "sparkles") {
+    return <Sparkles className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
+  }
+  return <Search className="size-3.5 text-[#3B3E95]" aria-hidden="true" />;
+}
+
 export function RagAssistantPanel({ project }: { project?: Project | null }) {
   const { user } = useWorkspaceShell();
-  const defaultQuery = project
-    ? `Apa batas operasi membran dan risiko pretreatment yang harus diperhatikan untuk proyek ${project.proposal_no}?`
-    : QUICK_PROMPTS[0];
+  const storageKey = `tiwa-rag-session:${project?.id ?? "global"}`;
 
-  const [stats, setStats] = useState<RagStatsResponse | null>(null);
-  const [query, setQuery] = useState(defaultQuery);
-  const [docIdFilter, setDocIdFilter] = useState<string>("");
-  const [status, setStatus] = useState<BranchingReasoningStatus>("idle");
-  const [activePrompt, setActivePrompt] = useState<string>("");
-  const [branches, setBranches] = useState<ReasoningBranch[]>([]);
-  const [streamedAnswer, setStreamedAnswer] = useState<string>("");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<RagQueryResponse | null>(null);
-  const [expandedChunkIds, setExpandedChunkIds] = useState<Record<string, boolean>>({});
-  const [uploading, setUploading] = useState(false);
-  const [uploadTitle, setUploadTitle] = useState("");
-  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
-  const [uploadJob, setUploadJob] = useState<RagUploadStatusResponse | null>(null);
-  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
-  const [reducedMotion, setReducedMotion] = useState(true);
+  const [stats, setStats] = React.useState<RagStatsResponse | null>(null);
+  const [turns, setTurns] = React.useState<RagChatTurn[]>([]);
+  const [hydrated, setHydrated] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [docIdFilter, setDocIdFilter] = React.useState<string>("");
+  const [showDocsDrawer, setShowDocsDrawer] = React.useState(false);
 
-  const runIdRef = useRef(0);
-  const timersRef = useRef<number[]>([]);
-  const pollTimerRef = useRef<number | null>(null);
-  const pollRunIdRef = useRef(0);
-  const isMountedRef = useRef(true);
+  const [expandedBranches, setExpandedBranches] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [expandedRefs, setExpandedRefs] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [expandedChunks, setExpandedChunks] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [highlightedRefKey, setHighlightedRefKey] = React.useState<
+    string | null
+  >(null);
+
+  const [uploading, setUploading] = React.useState(false);
+  const [uploadTitle, setUploadTitle] = React.useState("");
+  const [uploadMsg, setUploadMsg] = React.useState<string | null>(null);
+  const [uploadErr, setUploadErr] = React.useState<string | null>(null);
+  const [uploadJob, setUploadJob] =
+    React.useState<RagUploadStatusResponse | null>(null);
+  const [deletingDocId, setDeletingDocId] = React.useState<string | null>(null);
+  const [reducedMotion, setReducedMotion] = React.useState(true);
+
+  const activeRunRef = React.useRef<{ id: number; turnId: string } | null>(
+    null
+  );
+  const runSeqRef = React.useRef(0);
+  const timersRef = React.useRef<number[]>([]);
+  const pollTimerRef = React.useRef<number | null>(null);
+  const pollRunIdRef = React.useRef(0);
+  const isMountedRef = React.useRef(true);
+  const composerRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const transcriptEndRef = React.useRef<HTMLDivElement | null>(null);
 
   const clearTimers = () => {
-    timersRef.current.forEach((timer) => window.clearTimeout(timer));
+    timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current = [];
   };
 
@@ -87,16 +257,59 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
     }
   };
 
-  const loadStats = () => {
+  const loadStats = React.useCallback(() => {
     api
       .ragStats()
       .then((data) => {
         if (isMountedRef.current) setStats(data);
       })
       .catch(() => undefined);
-  };
+  }, []);
 
-  useEffect(() => {
+  // Hydrate session chat history from sessionStorage
+  React.useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const restored: RagChatTurn[] = parsed.map((t: RagChatTurn) => {
+            if (
+              t.status === "branching" ||
+              t.status === "choosing" ||
+              t.status === "answering"
+            ) {
+              return {
+                ...t,
+                status: t.answer ? "done" : "error",
+                error: t.answer
+                  ? null
+                  : "Sesi terhenti sebelum jawaban selesai.",
+              };
+            }
+            return t;
+          });
+          setTurns(restored);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      setHydrated(true);
+    }
+  }, [storageKey]);
+
+  // Persist session chat history on every turn update
+  React.useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(turns));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [turns, hydrated, storageKey]);
+
+  React.useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setReducedMotion(media.matches);
     update();
@@ -104,7 +317,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
     return () => media.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
+  React.useEffect(() => {
     isMountedRef.current = true;
     loadStats();
     const onAuthChanged = () => loadStats();
@@ -115,7 +328,32 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
       clearTimers();
       clearPollTimer();
     };
-  }, []);
+  }, [loadStats]);
+
+  // Auto-scroll to latest message when a turn is added or finishes
+  const lastTurn = turns[turns.length - 1];
+  const lastTurnStatus = lastTurn?.status;
+  React.useEffect(() => {
+    if (turns.length === 0) return;
+    transcriptEndRef.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [turns.length, lastTurnStatus, reducedMotion]);
+
+  const busy = turns.some(
+    (t) =>
+      t.status === "branching" ||
+      t.status === "choosing" ||
+      t.status === "answering"
+  );
+
+  const updateTurn = (
+    turnId: string,
+    updater: (prev: RagChatTurn) => RagChatTurn
+  ) => {
+    setTurns((prev) => prev.map((t) => (t.id === turnId ? updater(t) : t)));
+  };
 
   const schedule = (ms: number, fn: () => void) => {
     timersRef.current.push(window.setTimeout(fn, ms));
@@ -123,18 +361,29 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
 
   const runQuery = async (customQuery?: string) => {
     const q = (customQuery ?? query).trim();
-    if (!q) return;
+    if (!q || busy) return;
 
-    const currentRunId = ++runIdRef.current;
+    const currentRunId = ++runSeqRef.current;
+    const turnId = `turn-${Date.now()}-${currentRunId}`;
+    activeRunRef.current = { id: currentRunId, turnId };
     clearTimers();
 
-    setQuery("");
-    setActivePrompt(q);
-    setBranches([]);
-    setStreamedAnswer("");
-    setResult(null);
-    setError(null);
-    setStatus("branching");
+    if (customQuery === undefined) {
+      setQuery("");
+    }
+
+    const newTurn: RagChatTurn = {
+      id: turnId,
+      prompt: q,
+      status: "branching",
+      branches: [],
+      answer: "",
+      mode: "",
+      keyTakeaways: [],
+      sources: [],
+      error: null,
+    };
+    setTurns((prev) => [...prev, newTurn]);
 
     try {
       const res = await api.ragQuery({
@@ -144,450 +393,338 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         top_k: 5,
       });
 
-      if (runIdRef.current !== currentRunId) return;
-
-      const mappedBranches = toReasoningBranches(res);
-      setResult(res);
-
-      if (reducedMotion || mappedBranches.length === 0) {
-        setBranches(mappedBranches);
-        setStreamedAnswer(res.answer);
-        setStatus("done");
+      if (activeRunRef.current?.id !== currentRunId || !isMountedRef.current) {
         return;
       }
 
-      setBranches(mappedBranches.map((b) => ({ ...b, score: 0, chosen: false })));
-      schedule(80, () => {
-        if (runIdRef.current !== currentRunId) return;
-        setBranches(mappedBranches.map((b) => ({ ...b, chosen: false })));
-      });
-      schedule(540, () => {
-        if (runIdRef.current !== currentRunId) return;
-        setStatus("choosing");
-        setBranches(mappedBranches);
-      });
+      const mappedBranches = toReasoningBranches(res);
+      const normalizedAnswer = normalizeLegacyCitationsToIeee(
+        res.answer,
+        res.sources
+      );
 
-      const totalSteps = 12;
-      for (let step = 1; step <= totalSteps; step++) {
-        schedule(880 + (step - 1) * 55, () => {
-          if (runIdRef.current !== currentRunId) return;
-          setStatus("answering");
-          setStreamedAnswer(
-            res.answer.slice(0, Math.ceil((res.answer.length * step) / totalSteps))
-          );
-        });
+      if (reducedMotion || mappedBranches.length === 0) {
+        updateTurn(turnId, (t) => ({
+          ...t,
+          status: "done",
+          branches: mappedBranches,
+          answer: normalizedAnswer,
+          mode: res.mode,
+          keyTakeaways: res.key_takeaways,
+          sources: res.sources,
+        }));
+        activeRunRef.current = null;
+        return;
       }
 
-      schedule(880 + totalSteps * 55, () => {
-        if (runIdRef.current !== currentRunId) return;
-        setStreamedAnswer(res.answer);
-        setStatus("done");
+      updateTurn(turnId, (t) => ({
+        ...t,
+        branches: mappedBranches.map((b) => ({ ...b, chosen: false })),
+        mode: res.mode,
+        keyTakeaways: res.key_takeaways,
+        sources: res.sources,
+      }));
+
+      schedule(260, () => {
+        if (activeRunRef.current?.id !== currentRunId) return;
+        updateTurn(turnId, (t) => ({
+          ...t,
+          status: "choosing",
+          branches: mappedBranches,
+        }));
+      });
+
+      schedule(520, () => {
+        if (activeRunRef.current?.id !== currentRunId) return;
+        updateTurn(turnId, (t) => ({
+          ...t,
+          status: "done",
+          answer: normalizedAnswer,
+        }));
+        activeRunRef.current = null;
       });
     } catch (e: unknown) {
-      if (runIdRef.current !== currentRunId) return;
-      setStatus("idle");
-      setQuery(q);
-      setError(e instanceof Error ? e.message : "Gagal menjalankan query RAG");
+      if (activeRunRef.current?.id !== currentRunId || !isMountedRef.current) {
+        return;
+      }
+      const errMsg =
+        e instanceof Error ? e.message : "Gagal menjalankan query RAG";
+      updateTurn(turnId, (t) => ({
+        ...t,
+        status: "error",
+        error: errMsg,
+      }));
+      activeRunRef.current = null;
     }
   };
 
   const handleStop = () => {
-    runIdRef.current += 1;
+    const active = activeRunRef.current;
+    runSeqRef.current += 1;
+    activeRunRef.current = null;
     clearTimers();
-    if (result) {
-      setBranches(toReasoningBranches(result));
-      setStreamedAnswer(result.answer);
-      setStatus("done");
-      return;
+    if (!active) return;
+    updateTurn(active.turnId, (t) => {
+      if (t.answer) return { ...t, status: "done" };
+      return {
+        ...t,
+        status: "error",
+        error: "Penelusuran dihentikan sebelum jawaban selesai.",
+      };
+    });
+  };
+
+  const handleClearSession = () => {
+    runSeqRef.current += 1;
+    activeRunRef.current = null;
+    clearTimers();
+    setTurns([]);
+    setExpandedBranches({});
+    setExpandedRefs({});
+    setExpandedChunks({});
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore
     }
-    setStatus("done");
-    setQuery((prev) => prev || activePrompt);
-    setStreamedAnswer("Penelusuran manual dihentikan sebelum jawaban selesai.");
   };
 
-  const handleReset = () => {
-    runIdRef.current += 1;
-    clearTimers();
-    setStatus("idle");
-    setActivePrompt("");
-    setBranches([]);
-    setStreamedAnswer("");
-    setResult(null);
-    setError(null);
-    setQuery(defaultQuery);
+  const handleCitationClick = (turnId: string, sourceIndex: number) => {
+    setExpandedRefs((prev) => ({ ...prev, [turnId]: true }));
+    const turn = turns.find((t) => t.id === turnId);
+    const src = turn?.sources[sourceIndex - 1];
+    if (src) {
+      const chunkKey = `${turnId}:${src.id}`;
+      setExpandedChunks((prev) => ({ ...prev, [chunkKey]: true }));
+      setHighlightedRefKey(chunkKey);
+      window.setTimeout(() => {
+        const el = document.getElementById(`ref-${turnId}-${sourceIndex}`);
+        el?.scrollIntoView({
+          behavior: reducedMotion ? "auto" : "smooth",
+          block: "nearest",
+        });
+      }, 60);
+      window.setTimeout(() => {
+        setHighlightedRefKey((curr) => (curr === chunkKey ? null : curr));
+      }, 1800);
+    }
   };
 
-  const startUploadPolling = (jobId: string, docTitle: string, totalPages: number) => {
+  const startUploadPolling = (jobId: string, docTitle: string) => {
+    const pollId = ++pollRunIdRef.current;
     clearPollTimer();
-    const activePollId = ++pollRunIdRef.current;
-    let consecutiveErrors = 0;
 
     const pollOnce = async () => {
-      if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
+      if (pollRunIdRef.current !== pollId || !isMountedRef.current) return;
       try {
         const st = await api.ragUploadStatus(jobId);
-        if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
-        consecutiveErrors = 0;
+        if (pollRunIdRef.current !== pollId || !isMountedRef.current) return;
         setUploadJob(st);
-
         if (st.status === "ready") {
-          if (st.error_message) {
-            setUploadMsg(
-              `"${docTitle}" terindeks FTS5 (${st.total_chunks} chunk, ${st.embedded_chunks}/${st.total_chunks} vektor). ${st.error_message}`
-            );
-          } else {
-            setUploadMsg(
-              `Berhasil mengindeks "${docTitle}" (${totalPages} halaman, ${st.total_chunks} chunk, ${st.embedded_chunks}/${st.total_chunks} vektor).`
-            );
-          }
-          loadStats();
-          return;
-        }
-
-        if (st.status === "failed") {
-          setUploadMsg(null);
-          setError(
-            st.error_message ||
-              `Embedding vektor gagal untuk "${docTitle}". Pencarian teks FTS5 tetap tersedia.`
+          setUploadMsg(
+            `Berhasil mengindeks "${docTitle}" (${st.embedded_chunks}/${st.total_chunks} bagian ter-embed).`
           );
           loadStats();
           return;
         }
-
-        setUploadMsg(
-          `"${docTitle}" terindeks (${st.total_chunks} chunk FTS5). Memproses vektor: ${st.embedded_chunks}/${st.total_chunks}...`
-        );
+        if (st.status === "failed") {
+          setUploadErr(st.error_message || "Gagal memproses embedding PDF.");
+          loadStats();
+          return;
+        }
         pollTimerRef.current = window.setTimeout(pollOnce, 1500);
       } catch {
-        if (!isMountedRef.current || pollRunIdRef.current !== activePollId) return;
-        consecutiveErrors += 1;
-        if (consecutiveErrors < 3) {
-          pollTimerRef.current = window.setTimeout(pollOnce, 1500);
-        } else {
-          setUploadMsg(
-            `"${docTitle}" sudah terindeks untuk pencarian FTS5. Status embedding latar belakang tidak dapat dimuat ulang.`
-          );
-        }
+        // Non-fatal polling stop; chunks are already searchable via FTS5
       }
     };
 
-    pollTimerRef.current = window.setTimeout(pollOnce, 1500);
+    pollTimerRef.current = window.setTimeout(pollOnce, 1200);
   };
 
   const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    clearPollTimer();
-    pollRunIdRef.current += 1;
     setUploading(true);
     setUploadMsg(null);
+    setUploadErr(null);
     setUploadJob(null);
-    setError(null);
+    clearPollTimer();
     try {
-      const res = await api.ragUpload(file, uploadTitle.trim() || undefined);
-      if (!isMountedRef.current) return;
+      const meta = await api.ragUpload(file, uploadTitle.trim() || undefined);
       setUploadTitle("");
+      setUploadMsg(
+        `Berhasil mengindeks "${meta.doc_title}" (${meta.total_pages} halaman, ${meta.chunk_count} bagian).`
+      );
       loadStats();
-      if (res.job_id && res.status !== "ready") {
+      if (meta.job_id && meta.status && meta.status !== "ready") {
         setUploadJob({
-          job_id: res.job_id,
-          doc_id: res.doc_id,
-          filename: res.doc_title,
-          status: res.status,
-          total_chunks: res.chunk_count,
+          job_id: meta.job_id,
+          doc_id: meta.doc_id,
+          filename: file.name,
+          status: meta.status,
+          total_chunks: meta.chunk_count,
           embedded_chunks: 0,
           error_message: null,
           updated_at: null,
         });
-        setUploadMsg(
-          `"${res.doc_title}" terindeks (${res.total_pages} halaman, ${res.chunk_count} chunk). Memproses embedding vektor...`
-        );
-        startUploadPolling(res.job_id, res.doc_title, res.total_pages);
-      } else {
-        setUploadMsg(
-          `Berhasil mengindeks "${res.doc_title}" (${res.total_pages} halaman, ${res.chunk_count} chunk).`
-        );
+        startUploadPolling(meta.job_id, meta.doc_title);
       }
     } catch (err: unknown) {
-      if (!isMountedRef.current) return;
-      setError(err instanceof Error ? err.message : "Gagal mengunggah PDF RAG");
+      setUploadErr(
+        err instanceof Error ? err.message : "Gagal mengunggah PDF RAG"
+      );
     } finally {
-      if (isMountedRef.current) {
-        setUploading(false);
-      }
+      setUploading(false);
       e.target.value = "";
     }
   };
 
   const handleDeleteDoc = async (doc: RagDocumentMeta) => {
+    if (deletingDocId) return;
     setDeletingDocId(doc.doc_id);
-    setError(null);
+    setUploadErr(null);
+    setUploadMsg(null);
     try {
       await api.ragDelete(doc.doc_id);
-      if (!isMountedRef.current) return;
-      if (docIdFilter === doc.doc_id) {
-        setDocIdFilter("");
-      }
-      setUploadMsg(`Dokumen "${doc.doc_title}" telah dihapus dari indeks.`);
+      if (docIdFilter === doc.doc_id) setDocIdFilter("");
+      setUploadMsg(`Dokumen "${doc.doc_title}" dihapus dari indeks.`);
       loadStats();
     } catch (err: unknown) {
-      if (!isMountedRef.current) return;
-      setError(err instanceof Error ? err.message : "Gagal menghapus dokumen RAG");
+      setUploadErr(
+        err instanceof Error ? err.message : "Gagal menghapus dokumen."
+      );
     } finally {
-      if (isMountedRef.current) {
-        setDeletingDocId(null);
-      }
+      setDeletingDocId(null);
     }
   };
 
-  const toggleChunk = (id: string) => {
-    setExpandedChunkIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const canUpload =
-    user?.role === "ENGINEER" || user?.role === "DIRECTOR" || user?.role === "ADMIN";
+    user?.role === "ENGINEER" ||
+    user?.role === "DIRECTOR" ||
+    user?.role === "ADMIN";
+
+  const contextLabel = project
+    ? `Proyek ${project.proposal_no}`
+    : "DeepSeek V4.1";
 
   return (
-    <div className="space-y-5">
-      {/* Corpus Overview Card */}
-      <section className="tiwa-card p-5 space-y-3.5">
-        <div
-          className={`tiwa-card-head ${
-            !stats?.documents?.length ? "border-b-0 pb-0" : ""
-          }`}
-        >
-          <div className="min-w-0">
-            <h2 className="tiwa-card-title">Asisten teknis DuPont FilmTec™</h2>
-            <p className="text-[12.5px] text-[#64748B]">
-              Sumber: Manual 45-D01504-en dan PDS BW30 PRO-400 (45-D03742-en)
-              {typeof stats?.embed_quota_remaining_rpd === "number" && (
-                <>
-                  {" · "}
-                  <span className="mono-num">
-                    Sisa kuota embedding: {stats.embed_quota_remaining_rpd}/
-                    {stats.embed_quota_limit_rpd ?? 900} RPD
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label htmlFor="rag-doc-filter" className="sr-only">
-              Filter dokumen RAG
-            </label>
-            <select
-              id="rag-doc-filter"
-              value={docIdFilter}
-              onChange={(e) => setDocIdFilter(e.target.value)}
-              aria-label="Filter dokumen RAG"
-              className="tiwa-input w-auto min-w-[190px] h-9 text-[12.5px]"
-            >
-              <option value="">Semua Dokumen ({stats?.total_documents ?? 2})</option>
-              {stats?.documents.map((d) => (
-                <option key={d.doc_id} value={d.doc_id}>
-                  Form {d.form_no} ({d.chunk_count})
-                </option>
-              ))}
-            </select>
-            {stats && (
-              <span className="status-pill is-approved shrink-0">
-                {stats.total_documents} Dokumen · {stats.total_chunks} Chunk Terindeks
+    <div
+      className={`flex flex-col rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] overflow-hidden ${
+        project
+          ? "h-[700px] min-h-[560px]"
+          : "h-[calc(100vh-132px)] min-h-[580px]"
+      }`}
+    >
+      {/* Top Utility Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 sm:px-6 py-3 shrink-0 bg-[#FFFFFF]">
+        <div className="flex items-center gap-2 text-[13px] text-[#475569] tabular-nums min-w-0">
+          <span className="font-medium text-[#0F172A] truncate">
+            {stats
+              ? `${stats.total_documents} dokumen · ${stats.total_chunks} bagian`
+              : "DuPont FilmTec™"}
+          </span>
+          {stats?.embed_quota_remaining_rpd !== undefined &&
+            stats?.embed_quota_remaining_rpd !== null && (
+              <span className="hidden sm:inline text-[#64748B]">
+                · Sisa {stats.embed_quota_remaining_rpd}/
+                {stats.embed_quota_limit_rpd ?? 900} RPD
               </span>
             )}
-          </div>
         </div>
 
-        {stats && stats.documents.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {stats.documents.map((doc) => (
-              <div
-                key={doc.doc_id}
-                className="p-3 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] flex items-start justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[#0F172A] truncate">
-                    {doc.doc_title}
-                  </div>
-                  <div className="text-[12px] text-[#64748B] mono-num mt-0.5">
-                    Form {doc.form_no} · {doc.revision || "PDS"} · {doc.total_pages} hal
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="status-pill is-draft shrink-0">{doc.chunk_count} chunk</span>
-                  {canUpload && doc.source_type === "custom" && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDoc(doc)}
-                      disabled={deletingDocId === doc.doc_id}
-                      aria-label={`Hapus dokumen ${doc.doc_title}`}
-                      title={`Hapus dokumen ${doc.doc_title}`}
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-[8px] border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#FECACA] hover:bg-[#FEE2E2] hover:text-[#B91C1C] transition-colors disabled:opacity-50"
-                    >
-                      {deletingDocId === doc.doc_id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Branching Reasoning RAG Stage */}
-      <section className="space-y-3">
-        {status !== "idle" && (
-          <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-            {result && status === "done" && (
-              <span className="status-pill is-approved">
-                {result.mode === "LLM_RAG"
-                  ? "Sintesis Gemini"
-                  : "Kutipan langsung"}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium text-[#475569] hover:bg-[#EEF2FF] hover:text-[#3B3E95] transition-colors"
-            >
-              <RotateCcw className="size-3" aria-hidden="true" />
-              Reset
-            </button>
-          </div>
-        )}
-
-        <div className="h-[440px] sm:h-[468px]">
-          <BranchingReasoningChatInput
-            status={status}
-            prompt={activePrompt}
-            branches={branches}
-            answer={streamedAnswer}
-            value={query}
-            onValueChange={setQuery}
-            onSubmit={runQuery}
-            onStop={handleStop}
-            emptyTitle="Cari batas desain dan spesifikasi FilmTec™"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {QUICK_PROMPTS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => runQuery(preset)}
-              className="text-[12px] px-2.5 py-1.5 rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#3B3E95] hover:text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors text-left"
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="px-3.5 py-2.5 rounded-[8px] border border-[#FECACA] bg-[#FEE2E2] text-[#B91C1C] text-[13px]"
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowDocsDrawer((v) => !v)}
+            aria-expanded={showDocsDrawer}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+              showDocsDrawer
+                ? "border-[#3B3E95] bg-[#EEF2FF] text-[#3B3E95]"
+                : "border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC]"
+            }`}
           >
-            {error}
-          </div>
-        )}
-      </section>
+            <FolderOpen className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>Dokumen ({stats?.total_documents ?? 2})</span>
+          </button>
 
-      {/* Detailed Grounded Source Citations */}
-      {result && status === "done" && (
-        <section className="tiwa-card space-y-4">
-          <div className="tiwa-card-head">
-            <h3 className="tiwa-card-title">Sumber kutipan</h3>
-            <span className="status-pill is-draft">
-              {result.sources.length} kutipan
-            </span>
-          </div>
-
-          {result.key_takeaways.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
-                Poin utama
-              </div>
-              <ul className="list-disc pl-5 space-y-1 text-[13px] text-[#334155]">
-                {result.key_takeaways.map((tk, i) => (
-                  <li key={i}>{tk}</li>
-                ))}
-              </ul>
-            </div>
+          {turns.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearSession}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-[13px] font-medium text-[#334155] hover:border-[#3B3E95] hover:text-[#3B3E95] transition-colors duration-150"
+            >
+              <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Percakapan baru</span>
+            </button>
           )}
+        </div>
+      </div>
 
-          <div className="space-y-2.5">
-            {result.sources.length === 0 ? (
-              <div className="p-3.5 rounded-[8px] border border-[#E2E8F0] text-[13px] text-[#64748B]">
-                Tidak ada kutipan manual yang cocok untuk query ini.
-              </div>
-            ) : (
-              result.sources.map((src, idx) => {
-                const expanded = !!expandedChunkIds[src.id];
+      {/* Collapsible Corpus & PDF Upload Drawer */}
+      {showDocsDrawer && (
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 sm:px-6 py-4 space-y-3.5 shrink-0 max-h-[300px] overflow-y-auto">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] font-semibold text-[#0F172A]">
+              Daftar Dokumen Terindeks
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowDocsDrawer(false)}
+              className="text-[13px] font-medium text-[#64748B] hover:text-[#0F172A]"
+            >
+              Tutup
+            </button>
+          </div>
+
+          {stats && stats.documents.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {stats.documents.map((doc) => {
+                const isCustom = doc.source_type === "custom";
+                const isDeleting = deletingDocId === doc.doc_id;
                 return (
                   <div
-                    key={src.id}
-                    className="p-3.5 rounded-[10px] border border-[#E2E8F0] bg-white space-y-2"
+                    key={doc.doc_id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-[#0F172A] min-w-0">
-                        #{idx + 1} · {src.section}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="status-pill is-draft">
-                          Form {src.form_no} · Hal. {src.page_num}
-                        </span>
-                        <span className="mono-num text-[11.5px] text-[#64748B]">
-                          Skor {src.score.toFixed(2)}
-                        </span>
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-semibold text-[#0F172A] truncate">
+                        {doc.doc_title}
+                      </div>
+                      <div className="text-[13px] text-[#64748B] tabular-nums">
+                        Form {doc.form_no} · {doc.total_pages} hal ·{" "}
+                        {doc.chunk_count} bagian
                       </div>
                     </div>
-                    <p className="text-[12.5px] text-[#475569] leading-relaxed whitespace-pre-line">
-                      {expanded ? src.content : src.excerpt}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => toggleChunk(src.id)}
-                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[#3B3E95] hover:underline"
-                    >
-                      {expanded ? (
-                        <>
-                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Ringkas kutipan</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Lihat teks halaman lengkap</span>
-                        </>
-                      )}
-                    </button>
+                    {isCustom && canUpload && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDoc(doc)}
+                        disabled={isDeleting}
+                        aria-label={`Hapus dokumen ${doc.doc_title}`}
+                        title={`Hapus ${doc.doc_title}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B] hover:border-[#FECACA] hover:bg-[#FEE2E2] hover:text-[#B91C1C] disabled:opacity-40 transition-colors duration-150 shrink-0"
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
                   </div>
                 );
-              })
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* Upload Additional Technical Manual PDF */}
-      {canUpload && (
-        <section className="tiwa-card space-y-3">
-          <div className="tiwa-card-head">
-            <div>
-              <h3 className="tiwa-card-title">Tambah dokumen PDF</h3>
-              <p className="text-[12.5px] text-[#64748B]">
-                Unggah PDS membran atau manual pompa untuk diindeks.
-              </p>
+              })}
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2.5 items-center">
-            <div>
+          ) : (
+            <p className="text-[13px] text-[#475569]">
+              Data dokumen belum termuat dari backend RAG. Silakan muat ulang atau periksa koneksi layanan API.
+            </p>
+          )}
+
+          {canUpload && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <label htmlFor="rag-upload-title" className="sr-only">
-                Judul dokumen opsional
+                Judul dokumen PDF opsional
               </label>
               <input
                 id="rag-upload-title"
@@ -595,65 +732,476 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                 value={uploadTitle}
                 onChange={(e) => setUploadTitle(e.target.value)}
                 placeholder="Judul dokumen opsional (mis. FilmTec SW30HRLE-400 PDS)"
-                className="tiwa-input"
+                className="tiwa-input flex-1 bg-white"
               />
+              <label className="tiwa-secondary-btn cursor-pointer justify-center shrink-0">
+                {uploading ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <span>{uploading ? "Mengindeks..." : "Unggah PDF"}</span>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  disabled={uploading}
+                  onChange={handleUploadPdf}
+                  className="sr-only"
+                />
+              </label>
             </div>
-            <label className="tiwa-secondary-btn cursor-pointer justify-center">
-              {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Upload className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              )}
-              <span>{uploading ? "Mengindeks..." : "Unggah PDF"}</span>
-              <input
-                type="file"
-                accept=".pdf"
-                disabled={uploading}
-                onChange={handleUploadPdf}
-                className="sr-only"
-              />
-            </label>
-          </div>
-          {uploadJob &&
-            (uploadJob.status === "queued" ||
-              uploadJob.status === "parsing" ||
-              uploadJob.status === "embedding") && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[12px] text-[#475569] mono-num">
-                  <span>
-                    {uploadJob.status === "queued"
-                      ? "Menunggu antrean embedding vektor"
-                      : "Mengindeks embedding vektor"}
-                  </span>
-                  <span>
-                    {uploadJob.embedded_chunks}/{uploadJob.total_chunks} chunk
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
-                  <div
-                    className="h-full bg-[#3B3E95] transition-all duration-300"
-                    style={{
-                      width: `${
-                        uploadJob.total_chunks > 0
-                          ? Math.min(
-                              100,
-                              Math.round(
-                                (uploadJob.embedded_chunks / uploadJob.total_chunks) * 100
-                              )
-                            )
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
+          )}
+
+          {uploadJob && uploadJob.status !== "ready" && (
+            <div
+              role="status"
+              className="flex items-center gap-2 text-[13px] text-[#3B3E95]"
+            >
+              <Loader2 className="size-3.5 animate-spin shrink-0" aria-hidden="true" />
+              <span>
+                Status embedding: {uploadJob.status} ({uploadJob.embedded_chunks}/
+                {uploadJob.total_chunks} bagian)
+              </span>
+            </div>
+          )}
           {uploadMsg && (
-            <div className="px-3.5 py-2.5 rounded-[8px] border border-[#86EFAC] bg-[#DCFCE7] text-[#15803D] text-[12.5px]">
+            <div className="text-[13px] font-medium text-[#15803D]">
               {uploadMsg}
             </div>
           )}
-        </section>
+          {uploadErr && (
+            <div role="alert" className="text-[13px] font-medium text-[#B91C1C]">
+              {uploadErr}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main Content Area: Centered Welcome vs Multi-Turn Conversation */}
+      {turns.length === 0 ? (
+        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-10 flex flex-col items-center justify-center">
+          <div className="w-full max-w-[740px] flex flex-col items-center text-center">
+            <h2 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-[#3B3E95]">
+              Asisten Teknis DuPont FilmTec™
+            </h2>
+            <p className="mt-2.5 max-w-[50ch] text-[14px] leading-relaxed text-[#475569]">
+              Tanyakan batas operasi membran, dosis bahan kimia, prosedur CIP, atau dimensi elemen RO dengan sitasi IEEE.
+            </p>
+
+            <div className="w-full mt-7 text-left">
+              <RagComposer
+                textareaRef={composerRef}
+                value={query}
+                onChange={setQuery}
+                onSubmit={() => runQuery()}
+                onStop={handleStop}
+                busy={busy}
+                docIdFilter={docIdFilter}
+                onDocIdFilterChange={setDocIdFilter}
+                stats={stats}
+                canUpload={canUpload}
+                onOpenDocuments={() => setShowDocsDrawer(true)}
+                contextLabel={contextLabel}
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {QUICK_PILLS.map((pill) => (
+                <button
+                  key={pill.label}
+                  type="button"
+                  onClick={() => runQuery(pill.prompt)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-[13px] font-medium text-[#334155] hover:border-[#3B3E95] hover:bg-[#EEF2FF] hover:text-[#3B3E95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150"
+                >
+                  <QuickPillIcon name={pill.icon} />
+                  <span>{pill.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Scrollable Session Conversation Thread */}
+          <div
+            role="region"
+            aria-label="Riwayat percakapan asisten teknis"
+            className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6"
+          >
+            <div className="mx-auto w-full max-w-[780px] space-y-8">
+              {turns.map((turn) => {
+                const branchOpen = Boolean(expandedBranches[turn.id]);
+                const refsOpen = Boolean(expandedRefs[turn.id]);
+                const topBranch = turn.branches[0];
+                const isLoadingTurn =
+                  turn.status === "branching" || turn.status === "choosing";
+                const ieeeListText = turn.sources
+                  .map((src, i) => formatIeeeReference(src, i + 1))
+                  .join("\n");
+                const fullCopyPayload = turn.answer
+                  ? `${normalizeLegacyCitationsToIeee(turn.answer, turn.sources)}${
+                      ieeeListText ? `\n\nReferensi (IEEE):\n${ieeeListText}` : ""
+                    }`
+                  : "";
+
+                return (
+                  <article key={turn.id} className="space-y-4">
+                    {/* User Prompt Bubble */}
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[#EEF2FF] px-4 py-2.5 text-[14px] leading-relaxed text-[#0F172A] [overflow-wrap:anywhere]">
+                        {turn.prompt}
+                      </div>
+                      <div className="flex items-center gap-1 pr-1">
+                        <CopyActionButton
+                          text={turn.prompt}
+                          label="Salin pertanyaan"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery(turn.prompt);
+                            composerRef.current?.focus();
+                          }}
+                          aria-label="Edit ulang pertanyaan di kolom input"
+                          title="Gunakan ulang pertanyaan"
+                          className="inline-flex min-w-[28px] min-h-[28px] items-center justify-center rounded-md px-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150"
+                        >
+                          <Pencil className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Assistant Response */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex size-6 items-center justify-center rounded-md bg-[#3B3E95] text-white shrink-0">
+                          <TiwaEmblem className="size-3.5 text-white" />
+                        </span>
+                        <span className="text-[14px] font-semibold text-[#0F172A]">
+                          TiWA Engineering Assistant
+                        </span>
+                        {turn.mode && (
+                          <span className="text-[13px] text-[#64748B]">
+                            ·{" "}
+                            {turn.mode === "LLM_RAG"
+                              ? "DeepSeek V4.1 · Sitasi IEEE"
+                              : "Ringkasan ekstraktif · Sitasi IEEE"}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Loading / Branching Trace */}
+                      {isLoadingTurn && (
+                        <div className="space-y-3 pl-8">
+                          <div className="flex items-center gap-2 text-[13.5px] text-[#475569]">
+                            <Loader2
+                              className="size-4 animate-spin text-[#3B3E95] shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {turn.branches.length > 0
+                                ? `Membandingkan ${turn.branches.length} rujukan manual...`
+                                : "Menelusuri indeks manual FilmTec™..."}
+                            </span>
+                          </div>
+                          {turn.branches.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              {turn.branches.map((b, idx) => {
+                                const selected = Boolean(
+                                  b.chosen && turn.status === "choosing"
+                                );
+                                return (
+                                  <div
+                                    key={b.id}
+                                    className={`rounded-xl border p-3 transition-colors duration-150 ${
+                                      selected
+                                        ? "border-[#3B3E95] bg-[#3B3E95] text-white"
+                                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                                    }`}
+                                  >
+                                    <div
+                                      className={`text-[12px] font-medium tabular-nums ${
+                                        selected
+                                          ? "text-[#EEF2FF]"
+                                          : "text-[#64748B]"
+                                      }`}
+                                    >
+                                      {b.meta || `Rujukan [${idx + 1}]`}
+                                    </div>
+                                    <div className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug">
+                                      {b.title}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Completed Answer Body */}
+                      {turn.status === "done" && (
+                        <div className="space-y-4 pl-0 sm:pl-8">
+                          {/* Compact Branching Relevance Strip */}
+                          {turn.branches.length > 0 && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedBranches((prev) => ({
+                                    ...prev,
+                                    [turn.id]: !branchOpen,
+                                  }))
+                                }
+                                aria-expanded={branchOpen}
+                                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-left text-[13px] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] transition-colors duration-150"
+                              >
+                                <GitFork
+                                  className="size-3.5 text-[#3B3E95]"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {turn.branches.length} rujukan ditinjau
+                                  {topBranch
+                                    ? ` · Utama: ${topBranch.title}`
+                                    : ""}
+                                </span>
+                                {branchOpen ? (
+                                  <ChevronUp className="size-3.5" aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown className="size-3.5" aria-hidden="true" />
+                                )}
+                              </button>
+
+                              {branchOpen && (
+                                <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                  {turn.branches.map((b, idx) => (
+                                    <button
+                                      key={b.id}
+                                      type="button"
+                                      onClick={() =>
+                                        handleCitationClick(turn.id, idx + 1)
+                                      }
+                                      className={`rounded-xl border p-3 text-left transition-colors duration-150 ${
+                                        b.chosen
+                                          ? "border-[#3B3E95] bg-[#3B3E95] text-white"
+                                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:border-[#3B3E95]"
+                                      }`}
+                                    >
+                                      <div
+                                        className={`flex items-center justify-between text-[12px] font-medium tabular-nums ${
+                                          b.chosen
+                                            ? "text-[#EEF2FF]"
+                                            : "text-[#64748B]"
+                                        }`}
+                                      >
+                                        <span className="truncate">
+                                          {b.meta || `[${idx + 1}]`}
+                                        </span>
+                                        {typeof b.score === "number" && (
+                                          <span>{b.score}%</span>
+                                        )}
+                                      </div>
+                                      <div className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug">
+                                        {b.title}
+                                      </div>
+                                      <div
+                                        className={`mt-1 line-clamp-2 text-[12.5px] leading-snug ${
+                                          b.chosen
+                                            ? "text-[#EEF2FF]/90"
+                                            : "text-[#475569]"
+                                        }`}
+                                      >
+                                        {b.note}
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Formatted Markdown Answer + Clickable IEEE Citations */}
+                          <RagMarkdownContent
+                            content={turn.answer}
+                            sources={turn.sources}
+                            onCitationClick={(idx) =>
+                              handleCitationClick(turn.id, idx)
+                            }
+                          />
+
+                          {/* Key Takeaways */}
+                          {turn.keyTakeaways.length > 0 && (
+                            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 space-y-1.5 max-w-[65ch]">
+                              <div className="text-[13px] font-semibold text-[#0F172A]">
+                                Poin utama
+                              </div>
+                              <ul className="list-disc pl-5 space-y-1 text-[13.5px] leading-relaxed text-[#334155]">
+                                {turn.keyTakeaways.map((tk, i) => (
+                                  <li key={i}>
+                                    {normalizeLegacyCitationsToIeee(
+                                      tk,
+                                      turn.sources
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {/* IEEE Bibliography */}
+                          {turn.sources.length > 0 && (
+                            <div className="border-t border-[#E2E8F0] pt-3 max-w-[65ch]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedRefs((prev) => ({
+                                    ...prev,
+                                    [turn.id]: !refsOpen,
+                                  }))
+                                }
+                                aria-expanded={refsOpen}
+                                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#3B3E95] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] rounded"
+                              >
+                                <FileText className="size-3.5" aria-hidden="true" />
+                                <span>
+                                  Referensi IEEE ({turn.sources.length})
+                                </span>
+                                {refsOpen ? (
+                                  <ChevronUp className="size-3.5" aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown className="size-3.5" aria-hidden="true" />
+                                )}
+                              </button>
+
+                              {refsOpen && (
+                                <ol className="mt-2.5 space-y-2.5">
+                                  {turn.sources.map((src, idx) => {
+                                    const chunkKey = `${turn.id}:${src.id}`;
+                                    const chunkExpanded = Boolean(
+                                      expandedChunks[chunkKey]
+                                    );
+                                    const isHighlighted =
+                                      highlightedRefKey === chunkKey;
+                                    return (
+                                      <li
+                                        key={src.id}
+                                        id={`ref-${turn.id}-${idx + 1}`}
+                                        className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed transition-colors duration-150 ${
+                                          isHighlighted
+                                            ? "border-[#CBD5E1] border-l-2 border-l-[#3B3E95] bg-[#EEF2FF]/45"
+                                            : "border-[#E2E8F0] bg-white"
+                                        }`}
+                                      >
+                                        <div className="text-[#0F172A]">
+                                          {formatIeeeReference(src, idx + 1)}
+                                        </div>
+                                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                                          <span className="text-[13px] text-[#64748B] tabular-nums">
+                                            Skor relevansi:{" "}
+                                            {src.score.toFixed(3)}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setExpandedChunks((prev) => ({
+                                                ...prev,
+                                                [chunkKey]: !chunkExpanded,
+                                              }))
+                                            }
+                                            className="text-[13px] font-medium text-[#3B3E95] hover:underline"
+                                          >
+                                            {chunkExpanded
+                                              ? "Tutup kutipan"
+                                              : "Lihat kutipan"}
+                                          </button>
+                                        </div>
+                                        {chunkExpanded && (
+                                          <pre className="mt-2 whitespace-pre-wrap border-l-2 border-[#CBD5E1] pl-3 py-0.5 font-sans text-[13px] leading-relaxed text-[#334155]">
+                                            {src.content}
+                                          </pre>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Assistant Action Bar */}
+                          <div className="flex items-center gap-1 pt-0.5">
+                            <CopyActionButton
+                              text={fullCopyPayload}
+                              label="Salin jawaban dan referensi IEEE"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => runQuery(turn.prompt)}
+                              aria-label="Jawab ulang pertanyaan ini"
+                              title="Buat ulang jawaban"
+                              className="inline-flex min-w-[28px] min-h-[28px] items-center justify-center rounded-md px-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F6BED] disabled:opacity-40 transition-colors duration-150"
+                            >
+                              <RotateCcw
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Error Message */}
+                      {turn.status === "error" && (
+                        <div className="pl-0 sm:pl-8 space-y-2">
+                          <div
+                            role="alert"
+                            className="rounded-xl border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-[13.5px] text-[#B91C1C]"
+                          >
+                            {turn.error || "Gagal memproses pertanyaan."}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => runQuery(turn.prompt)}
+                            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#3B3E95] hover:underline"
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                            <span>Coba lagi</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+              <div ref={transcriptEndRef} />
+            </div>
+          </div>
+
+          {/* Pinned Bottom Composer */}
+          <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 sm:px-6 py-3.5 shrink-0">
+            <div className="mx-auto w-full max-w-[780px]">
+              <RagComposer
+                textareaRef={composerRef}
+                value={query}
+                onChange={setQuery}
+                onSubmit={() => runQuery()}
+                onStop={handleStop}
+                busy={busy}
+                docIdFilter={docIdFilter}
+                onDocIdFilterChange={setDocIdFilter}
+                stats={stats}
+                canUpload={canUpload}
+                onOpenDocuments={() => setShowDocsDrawer((v) => !v)}
+                contextLabel={contextLabel}
+                placeholder="Tanya pertanyaan lanjutan atau ketik topik baru..."
+              />
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
