@@ -23,6 +23,7 @@ from app.schemas import (
     MasterItemUpdate,
 )
 from app.services.catalog_importer import VALID_CATEGORY_CODES, preview_catalog_document
+from app.services.catalog_normalizer import normalize_catalog_database, normalize_catalog_item_name
 from app.services.catalog_seeder import seed_all_tiwa_data
 from app.services.marketplace_search import normalize_search_text
 
@@ -250,7 +251,7 @@ def confirm_catalog_import(
     now_ts = datetime.now(timezone.utc)
 
     for idx, row in enumerate(payload.items, start=1):
-        name = row.standard_name.strip()
+        name = normalize_catalog_item_name(row.standard_name)
         if len(name) < 2:
             skipped_count += 1
             continue
@@ -341,6 +342,24 @@ def confirm_catalog_import(
         "file_name": payload.file_name,
         "items": committed_rows,
     }
+
+
+@router.post("/normalize-names")
+def normalize_catalog_names_endpoint(
+    dry_run: bool = Query(False),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    res = normalize_catalog_database(db, dry_run=dry_run)
+    if not dry_run:
+        log_audit(
+            db,
+            user=user,
+            action="NORMALIZE_CATALOG_NAMES",
+            detail={"total_scanned": res["total_scanned"], "changed_count": res["changed_count"]},
+        )
+        db.commit()
+    return res
 
 
 @router.post("/reseed-tiwa")

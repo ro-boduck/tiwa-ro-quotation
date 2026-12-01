@@ -272,3 +272,24 @@ def test_catalog_import_preview_review_and_confirm_flow(monkeypatch) -> None:
         )
         assert len(filtered_ocr) == 1
         assert filtered_ocr[0]["unit_cost"] == 28200.0
+
+        # 7. Catalog item name normalizer preserves specs & fixes typos/casing/clutter
+        from app.services.catalog_normalizer import normalize_catalog_item_name
+
+        assert normalize_catalog_item_name("SAPOT POMPA DISTRIBUSI") == "Support Pompa Distribusi"
+        assert (
+            normalize_catalog_item_name('Reduser drat dalam SS 316 Φ 2 x 1½"')
+            == 'Reducer Drat Dalam SS316 2 x 1 1/2"'
+        )
+        assert (
+            normalize_catalog_item_name("pipa + fitting pvc untuk drain 1 lot Rp. 1 jt.")
+            == "Pipa + Fitting PVC untuk Drain 1 Lot"
+        )
+        assert (
+            normalize_catalog_item_name("Rucika Kelox Protec Socket PPSU 20mm")
+            == "Rucika Kelox Protec Socket PPSU 20mm"
+        )
+
+        norm_dry = client.post("/api/catalog/normalize-names?dry_run=true", headers=headers)
+        assert norm_dry.status_code == 200
+        assert "changed_count" in norm_dry.json()

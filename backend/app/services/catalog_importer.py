@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import load_settings
 from app.constants import CATEGORY_BLOCKS, CATEGORY_NAME_MAP
 from app.models import MasterItem
+from app.services.catalog_normalizer import normalize_catalog_item_name
 from app.services.marketplace_search import normalize_search_text
 
 
@@ -295,7 +296,7 @@ def _parse_tabular_grid(
             ship_raw = ""
             alias_raw = ""
 
-        name_clean = re.sub(r"\s+", " ", name_val).strip()
+        name_clean = normalize_catalog_item_name(re.sub(r"\s+", " ", name_val).strip())
         if _is_noise_name(name_clean):
             continue
 
@@ -472,7 +473,7 @@ def _normalize_llm_rows(
     for idx, row in enumerate(raw_rows, start=1):
         if not isinstance(row, dict):
             continue
-        name = re.sub(r"\s+", " ", str(row.get("standard_name") or "")).strip()
+        name = normalize_catalog_item_name(re.sub(r"\s+", " ", str(row.get("standard_name") or "")).strip())
         if _is_noise_name(name) or FOOTER_OR_LEGEND_RE.search(name):
             continue
         raw_excerpt = str(row.get("raw_excerpt") or "").strip()
