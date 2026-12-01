@@ -195,3 +195,83 @@ def test_project_brief_parse_and_field_notes_narrative() -> None:
         assert created["field_notes_json"]["notes"].startswith("Lokasi pesisir pantai")
         assert created["narrative_json"]["treatment_justification"]
         assert client.delete(f"/api/projects/{created['id']}", headers=headers).status_code == 200
+
+
+def test_quotation_uses_deepseek_high_thinking(monkeypatch) -> None:
+    import asyncio
+    import httpx
+    from app.config import RuntimeSettings
+    from app.services import extractor_llm
+
+    captured: list[dict] = []
+
+    class _MockResponse:
+        def __init__(self, payload: dict):
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return self._payload
+
+    class _MockAsyncClient:
+        def __init__(self, timeout: float | None = None):
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict):
+            captured.append({"url": url, "json": json, "timeout": self.timeout})
+            return _MockResponse(
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": (
+                                    "<think>internal reasoning omitted</think>\n"
+                                    '{"advantages_summary": "BWRO SS316 high reliability", '
+                                    '"treatment_justification": "Silica sand and UV sterilizer applied."}'
+                                )
+                            }
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", _MockAsyncClient)
+    monkeypatch.setattr(
+        extractor_llm,
+        "load_settings",
+        lambda: RuntimeSettings(
+            llm_provider="openrouter",
+            openrouter_api_key="sk-or-test",
+            gemini_api_key="",
+            openai_api_key="",
+            quotation_llm_model="deepseek/deepseek-v4.1-flash",
+            deepseek_reasoning_effort="high",
+        ),
+    )
+
+    out = asyncio.run(
+        extractor_llm.generate_technical_narrative(
+            {
+                "system_type": "BWRO",
+                "capacity_m3_day": 50,
+                "raw_tds_ppm": 3500,
+                "wetted_material": "SS316",
+                "is_coastal_corrosive": True,
+                "field_notes": "Lokasi pesisir butuh UV",
+            }
+        )
+    )
+    assert out["advantages_summary"] == "BWRO SS316 high reliability"
+    assert len(captured) == 1
+    assert captured[0]["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert captured[0]["json"]["model"] == "deepseek/deepseek-v4.1-flash"
+    assert captured[0]["json"]["reasoning"] == {"effort": "high", "exclude": True}
+    assert captured[0]["json"]["max_tokens"] == 8192

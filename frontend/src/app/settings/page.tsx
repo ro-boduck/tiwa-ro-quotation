@@ -11,7 +11,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [llmProvider, setLlmProvider] = useState("gemini");
+  const [llmProvider, setLlmProvider] = useState("openrouter");
   const [geminiModel, setGeminiModel] = useState("gemini-3.5-flash-lite");
   const [geminiDecisionModel, setGeminiDecisionModel] = useState("gemini-decision-1");
   const [geminiKey, setGeminiKey] = useState("__KEEP__");
@@ -19,6 +19,8 @@ export default function SettingsPage() {
   const [serperKey, setSerperKey] = useState("__KEEP__");
   const [openrouterKey, setOpenrouterKey] = useState("__KEEP__");
   const [ragMainModel, setRagMainModel] = useState("deepseek/deepseek-v4.1-flash");
+  const [quotationLlmModel, setQuotationLlmModel] = useState("deepseek/deepseek-v4.1-flash");
+  const [deepseekReasoningEffort, setDeepseekReasoningEffort] = useState("high");
   const [ragDeciderModel, setRagDeciderModel] = useState("perplexity/pplx-decider-v1.3:free");
   const [ragEmbedModel, setRagEmbedModel] = useState("gemini-embedding-2");
   const [ragEnableReranker, setRagEnableReranker] = useState(false);
@@ -42,6 +44,8 @@ export default function SettingsPage() {
         setGeminiModel(s.gemini_model || "gemini-3.5-flash-lite");
         setGeminiDecisionModel(s.gemini_decision_model || "gemini-decision-1");
         setRagMainModel(s.rag_main_model || "deepseek/deepseek-v4.1-flash");
+        setQuotationLlmModel(s.quotation_llm_model || "deepseek/deepseek-v4.1-flash");
+        setDeepseekReasoningEffort(s.deepseek_reasoning_effort || "high");
         setRagDeciderModel(s.rag_decider_model || "perplexity/pplx-decider-v1.3:free");
         setRagEmbedModel(s.rag_embed_model || "gemini-embedding-2");
         setRagEnableReranker(Boolean(s.rag_enable_reranker));
@@ -78,6 +82,8 @@ export default function SettingsPage() {
         serper_api_key: serperKey,
         openrouter_api_key: openrouterKey,
         rag_main_model: ragMainModel,
+        quotation_llm_model: quotationLlmModel,
+        deepseek_reasoning_effort: deepseekReasoningEffort,
         rag_decider_model: ragDeciderModel,
         rag_embed_model: ragEmbedModel,
         rag_enable_reranker: ragEnableReranker,
@@ -163,6 +169,7 @@ export default function SettingsPage() {
                     onChange={(e) => setLlmProvider(e.target.value)}
                     className="tiwa-input"
                   >
+                    <option value="openrouter">OpenRouter (DeepSeek V4.1 · Thinking High)</option>
                     <option value="gemini">Google AI Studio (Gemini 3.5 Flash Lite + Gemini Decision 1)</option>
                     <option value="openai">OpenAI (gpt-4o)</option>
                   </select>
@@ -252,6 +259,38 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="quotation-llm-model" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                        Model LLM Penawaran (DeepSeek)
+                      </label>
+                      <input
+                        id="quotation-llm-model"
+                        type="text"
+                        value={quotationLlmModel}
+                        onChange={(e) => setQuotationLlmModel(e.target.value)}
+                        className="tiwa-input mono-num text-[13px] bg-[#F8FAFC]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="deepseek-reasoning-effort" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                        Level Thinking DeepSeek (RAG &amp; Penawaran)
+                      </label>
+                      <select
+                        id="deepseek-reasoning-effort"
+                        value={deepseekReasoningEffort}
+                        onChange={(e) => setDeepseekReasoningEffort(e.target.value)}
+                        className="tiwa-input"
+                      >
+                        <option value="high">High (Penalaran Mendalam)</option>
+                        <option value="medium">Medium (Seimbang)</option>
+                        <option value="low">Low (Ringan &amp; Cepat)</option>
+                        <option value="minimal">Minimal</option>
+                        <option value="none">Nonaktif (Tanpa Thinking)</option>
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label htmlFor="rag-main-model" className="block text-[12.5px] font-medium text-[#475569] mb-1">

@@ -379,10 +379,10 @@ def test_answer_rag_question_deepseek_synthesis_guardrail_and_pii_exclusion(
         decider_call, synth_call = calls
         assert decider_call["url"] == "https://openrouter.ai/api/alpha/decisions"
         assert synth_call["url"] == "https://openrouter.ai/api/v1/chat/completions"
-        assert synth_call["timeout"] == 35.0
+        assert synth_call["timeout"] == 90.0
         assert synth_call["json"]["model"] == "deepseek/deepseek-v4.1-flash"
-        assert synth_call["json"]["reasoning"] == {"enabled": False}
-        assert synth_call["json"]["max_tokens"] == 2000
+        assert synth_call["json"]["reasoning"] == {"effort": "high", "exclude": True}
+        assert synth_call["json"]["max_tokens"] == 8192
         assert synth_call["json"]["response_format"] == {"type": "json_object"}
         assert synth_call["json"]["temperature"] == 0.1
 

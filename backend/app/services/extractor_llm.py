@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,12 @@ import openpyxl
 import pymupdf
 
 from app.config import load_settings
+
+logger = logging.getLogger(__name__)
+
+OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_REASONING_TIMEOUT_SECONDS = 90.0
+_VALID_REASONING_EFFORTS = {"xhigh", "high", "medium", "low", "minimal", "none"}
 
 
 def _clean_float(val: str | None) -> float | None:
@@ -209,55 +216,255 @@ def call_gemini_decision_sync(
         return None
 
 
-async def call_llm_json(prompt: str, file_bytes: bytes | None = None, mime_type: str | None = None) -> dict[str, Any] | None:
-    """Invoke configured Multimodal LLM (Gemini 3.5 Flash Lite or OpenAI) with strict JSON output."""
-    settings = load_settings()
-    if settings.llm_provider == "gemini" and settings.gemini_api_key:
-        try:
-            from google import genai
-            from google.genai import types
+def normalize_reasoning_effort(raw: str | None) -> str:
+    """Normalize DeepSeek/OpenRouter reasoning effort level (defaults to 'high')."""
+    effort = str(raw or "").strip().lower()
+    return effort if effort in _VALID_REASONING_EFFORTS else "high"
 
-            client = genai.Client(api_key=settings.gemini_api_key)
-            contents: list[Any] = [prompt]
-            if file_bytes and mime_type:
-                contents.append(types.Part.from_bytes(data=file_bytes, mime_type=mime_type))
-            response = client.models.generate_content(
-                model=settings.gemini_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.1,
-                ),
+
+def build_openrouter_reasoning_config(effort: str | None) -> dict[str, Any]:
+    """Build OpenRouter Chat Completions `reasoning` object for DeepSeek models."""
+    norm = normalize_reasoning_effort(effort)
+    if norm == "none":
+        return {"enabled": False}
+    return {"effort": norm, "exclude": True}
+
+
+def parse_llm_json_content(raw_content: Any) -> dict[str, Any] | None:
+    """Parse JSON object from LLM response, stripping <think> tags and code fences."""
+    if isinstance(raw_content, dict):
+        return raw_content
+    if not isinstance(raw_content, str):
+        return None
+    txt = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.IGNORECASE | re.DOTALL).strip()
+    if not txt:
+        return None
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+    try:
+        parsed = json.loads(txt)
+        return parsed if isinstance(parsed, dict) else None
+    except ValueError:
+        start = txt.find("{")
+        end = txt.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(txt[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
+
+async def call_openrouter_json(
+    prompt: str,
+    *,
+    model: str,
+    api_key: str,
+    reasoning_effort: str | None = "high",
+    max_tokens: int = 8192,
+    timeout_seconds: float = OPENROUTER_REASONING_TIMEOUT_SECONDS,
+) -> dict[str, Any] | None:
+    """Invoke OpenRouter Chat Completions with DeepSeek reasoning config and strict JSON output."""
+    clean_key = (api_key or "").strip()
+    clean_model = (model or "deepseek/deepseek-v4.1-flash").strip()
+    if not clean_key:
+        return None
+
+    payload = {
+        "model": clean_model,
+        "messages": [{"role": "user", "content": prompt}],
+        "response_format": {"type": "json_object"},
+        "reasoning": build_openrouter_reasoning_config(reasoning_effort),
+        "max_tokens": max_tokens,
+        "temperature": 0.1,
+    }
+    headers = {
+        "Authorization": f"Bearer {clean_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            resp = await client.post(
+                OPENROUTER_CHAT_COMPLETIONS_URL,
+                headers=headers,
+                json=payload,
             )
-            return json.loads(response.text or "{}")
-        except Exception:
-            return None
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as exc:
+        logger.warning("OpenRouter LLM call fallback triggered (%s)", type(exc).__name__)
+        return None
 
-    if settings.llm_provider == "openai" and settings.openai_api_key:
-        try:
-            content_parts: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
-            if file_bytes and mime_type and mime_type.startswith("image/"):
-                b64 = base64.b64encode(file_bytes).decode("ascii")
-                content_parts.append(
-                    {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}}
-                )
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-                    json={
-                        "model": settings.openai_model,
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.1,
-                        "messages": [{"role": "user", "content": content_parts}],
-                    },
-                )
-                res.raise_for_status()
-                txt = res.json()["choices"][0]["message"]["content"]
-                return json.loads(txt)
-        except Exception:
-            return None
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices:
+        return None
+    message = choices[0].get("message") if isinstance(choices[0], dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    return parse_llm_json_content(content)
 
+
+async def _call_gemini_json(
+    prompt: str,
+    *,
+    api_key: str,
+    model: str,
+    file_bytes: bytes | None = None,
+    mime_type: str | None = None,
+) -> dict[str, Any] | None:
+    if not api_key:
+        return None
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+        contents: list[Any] = [prompt]
+        if file_bytes and mime_type:
+            contents.append(types.Part.from_bytes(data=file_bytes, mime_type=mime_type))
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1,
+            ),
+        )
+        return parse_llm_json_content(response.text or "{}")
+    except Exception:
+        return None
+
+
+async def _call_openai_json(
+    prompt: str,
+    *,
+    api_key: str,
+    model: str,
+    file_bytes: bytes | None = None,
+    mime_type: str | None = None,
+) -> dict[str, Any] | None:
+    if not api_key:
+        return None
+    try:
+        content_parts: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+        if file_bytes and mime_type and mime_type.startswith("image/"):
+            b64 = base64.b64encode(file_bytes).decode("ascii")
+            content_parts.append(
+                {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}}
+            )
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            res = await client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.1,
+                    "messages": [{"role": "user", "content": content_parts}],
+                },
+            )
+            res.raise_for_status()
+            txt = res.json()["choices"][0]["message"]["content"]
+            return parse_llm_json_content(txt)
+    except Exception:
+        return None
+
+
+async def call_llm_json(
+    prompt: str,
+    file_bytes: bytes | None = None,
+    mime_type: str | None = None,
+    *,
+    reasoning_effort: str | None = None,
+) -> dict[str, Any] | None:
+    """Invoke configured LLM (OpenRouter DeepSeek High Thinking, Gemini, or OpenAI) with strict JSON output."""
+    settings = load_settings()
+
+    # Multimodal PDF/image inputs require Gemini or OpenAI vision capabilities
+    if file_bytes and mime_type:
+        if settings.llm_provider in ("gemini", "openrouter") and settings.gemini_api_key:
+            res = await _call_gemini_json(
+                prompt,
+                api_key=settings.gemini_api_key,
+                model=settings.gemini_model,
+                file_bytes=file_bytes,
+                mime_type=mime_type,
+            )
+            if res:
+                return res
+        if settings.openai_api_key:
+            return await _call_openai_json(
+                prompt,
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
+                file_bytes=file_bytes,
+                mime_type=mime_type,
+            )
+        return None
+
+    provider = (settings.llm_provider or "").strip().lower()
+    openrouter_key = (getattr(settings, "openrouter_api_key", "") or "").strip()
+    quotation_model = (
+        getattr(settings, "quotation_llm_model", "")
+        or getattr(settings, "rag_main_model", "")
+        or "deepseek/deepseek-v4.1-flash"
+    ).strip()
+    effort = reasoning_effort or getattr(settings, "deepseek_reasoning_effort", "high")
+
+    if provider in ("openrouter", "deepseek") and openrouter_key:
+        res = await call_openrouter_json(
+            prompt,
+            model=quotation_model,
+            api_key=openrouter_key,
+            reasoning_effort=effort,
+        )
+        if res:
+            return res
+
+    if provider == "gemini" and settings.gemini_api_key:
+        res = await _call_gemini_json(
+            prompt,
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+        )
+        if res:
+            return res
+
+    if provider == "openai" and settings.openai_api_key:
+        res = await _call_openai_json(
+            prompt,
+            api_key=settings.openai_api_key,
+            model=settings.openai_model,
+        )
+        if res:
+            return res
+
+    # Cross-provider fallback for text quotation reasoning
+    if openrouter_key and provider not in ("openrouter", "deepseek"):
+        res = await call_openrouter_json(
+            prompt,
+            model=quotation_model,
+            api_key=openrouter_key,
+            reasoning_effort=effort,
+        )
+        if res:
+            return res
+    if settings.gemini_api_key:
+        res = await _call_gemini_json(
+            prompt,
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+        )
+        if res:
+            return res
+    if settings.openai_api_key:
+        return await _call_openai_json(
+            prompt,
+            api_key=settings.openai_api_key,
+            model=settings.openai_model,
+        )
     return None
 
 
@@ -584,7 +791,7 @@ async def generate_technical_narrative(project_context: dict[str, Any]) -> dict[
             redacted = re.sub(r"(?:\+?62|0)\d[\d\s\-]{7,13}", "[telepon]", redacted)
             safe_context["field_notes"] = redacted
 
-    if settings.gemini_api_key or settings.openai_api_key:
+    if getattr(settings, "openrouter_api_key", "") or settings.gemini_api_key or settings.openai_api_key:
         rag_block = ""
         try:
             from app.services.rag_knowledge import retrieve_project_engineering_refs

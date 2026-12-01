@@ -195,6 +195,8 @@ export interface SettingsData {
   gemini_decision_model: string;
   openai_model: string;
   rag_main_model?: string;
+  quotation_llm_model?: string;
+  deepseek_reasoning_effort?: string;
   rag_decider_model?: string;
   rag_embed_model?: string;
   rag_enable_reranker?: boolean;

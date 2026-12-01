@@ -75,7 +75,7 @@ class RuntimeSettings(BaseModel):
     database_url: str = os.getenv(
         "TIWA_DATABASE_URL", f"sqlite:///{(DATA_DIR / 'tiwa_ro.db').as_posix()}"
     )
-    llm_provider: str = os.getenv("LLM_PROVIDER", "gemini")  # "gemini" | "openai"
+    llm_provider: str = os.getenv("LLM_PROVIDER", "openrouter")  # "openrouter" | "gemini" | "openai"
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     gemini_decision_model: str = os.getenv("GEMINI_DECISION_MODEL", "gemini-decision-1")
@@ -84,6 +84,8 @@ class RuntimeSettings(BaseModel):
     serper_api_key: str = os.getenv("SERPER_API_KEY", "")
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     rag_main_model: str = os.getenv("RAG_MAIN_MODEL", "deepseek/deepseek-v4.1-flash")
+    quotation_llm_model: str = os.getenv("QUOTATION_LLM_MODEL", "deepseek/deepseek-v4.1-flash")
+    deepseek_reasoning_effort: str = os.getenv("DEEPSEEK_REASONING_EFFORT", "high")
     rag_decider_model: str = os.getenv("RAG_DECIDER_MODEL", "perplexity/pplx-decider-v1.3:free")
     rag_embed_model: str = os.getenv("RAG_EMBED_MODEL", "gemini-embedding-2")
     rag_enable_reranker: bool = os.getenv("RAG_ENABLE_RERANKER", "false").lower() == "true"

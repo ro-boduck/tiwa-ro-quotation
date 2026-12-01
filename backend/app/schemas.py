@@ -342,6 +342,8 @@ class SettingsUpdate(BaseModel):
     serper_api_key: str | None = None
     openrouter_api_key: str | None = None
     rag_main_model: str | None = None
+    quotation_llm_model: str | None = None
+    deepseek_reasoning_effort: str | None = None
     rag_decider_model: str | None = None
     rag_embed_model: str | None = None
     rag_enable_reranker: bool | None = None

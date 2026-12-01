@@ -32,6 +32,8 @@ def get_settings(_user: User = Depends(get_current_user)) -> dict[str, Any]:
         "gemini_decision_model": s.gemini_decision_model,
         "openai_model": s.openai_model,
         "rag_main_model": s.rag_main_model,
+        "quotation_llm_model": s.quotation_llm_model,
+        "deepseek_reasoning_effort": s.deepseek_reasoning_effort,
         "rag_decider_model": s.rag_decider_model,
         "rag_embed_model": s.rag_embed_model,
         "rag_enable_reranker": s.rag_enable_reranker,

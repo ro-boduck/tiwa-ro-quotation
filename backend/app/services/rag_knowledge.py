@@ -27,7 +27,12 @@ import pymupdf
 
 from app.config import BASE_DIR, DATA_DIR, RAG_DB_PATH, load_settings
 from app.services import rag_decider, rag_guardrails
-from app.services.extractor_llm import call_llm_json
+from app.services.extractor_llm import (
+    OPENROUTER_CHAT_COMPLETIONS_URL,
+    call_llm_json,
+    call_openrouter_json,
+    parse_llm_json_content,
+)
 from app.services.rag_db import (
     RagDatabase,
     compute_content_hash,
@@ -41,8 +46,7 @@ from app.services.rag_reranker import rerank_hits
 
 logger = logging.getLogger(__name__)
 
-OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS = 35.0
+OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS = 90.0
 
 _ORIG_DECIDE_RAG_STRATEGY = decide_rag_strategy
 _ORIG_BUILD_PROJECT_ANOMALY_CONTEXT = build_project_anomaly_context
@@ -674,75 +678,28 @@ def _expand_id_query_hints(query: str) -> str:
     return " ".join(hints[:8])
 
 
-def _parse_llm_json_content(raw_content: Any) -> dict[str, Any] | None:
-    """Parse JSON object from LLM text content, stripping optional markdown fences."""
-    if isinstance(raw_content, dict):
-        return raw_content
-    if not isinstance(raw_content, str):
-        return None
-    txt = raw_content.strip()
-    if not txt:
-        return None
-    if txt.startswith("```"):
-        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
-        txt = re.sub(r"\s*```$", "", txt).strip()
-    try:
-        parsed = json.loads(txt)
-        return parsed if isinstance(parsed, dict) else None
-    except ValueError:
-        start = txt.find("{")
-        end = txt.rfind("}")
-        if start != -1 and end > start:
-            try:
-                parsed = json.loads(txt[start : end + 1])
-                return parsed if isinstance(parsed, dict) else None
-            except ValueError:
-                return None
-        return None
+_parse_llm_json_content = parse_llm_json_content
 
 
 async def _synthesize_via_openrouter(
     prompt: str,
     settings: Any,
 ) -> dict[str, Any] | None:
-    """Synthesize RAG answer via OpenRouter DeepSeek V4.1 Flash with reasoning disabled for fast JSON."""
+    """Synthesize RAG answer via OpenRouter DeepSeek V4.1 with high reasoning effort enabled."""
     api_key = (getattr(settings, "openrouter_api_key", "") or "").strip()
     if not api_key:
         return None
 
     model = (getattr(settings, "rag_main_model", "") or "deepseek/deepseek-v4.1-flash").strip()
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": prompt}],
-        "response_format": {"type": "json_object"},
-        "reasoning": {"enabled": False},
-        "max_tokens": 2000,
-        "temperature": 0.1,
-    }
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS) as client:
-            resp = await client.post(
-                OPENROUTER_CHAT_COMPLETIONS_URL,
-                headers=headers,
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-    except Exception as exc:
-        logger.warning("OpenRouter synthesis fallback triggered (%s)", type(exc).__name__)
-        return None
-
-    choices = data.get("choices") if isinstance(data, dict) else None
-    if not isinstance(choices, list) or not choices:
-        return None
-    message = choices[0].get("message") if isinstance(choices[0], dict) else None
-    content = message.get("content") if isinstance(message, dict) else None
-    return _parse_llm_json_content(content)
+    effort = getattr(settings, "deepseek_reasoning_effort", "high")
+    return await call_openrouter_json(
+        prompt,
+        model=model,
+        api_key=api_key,
+        reasoning_effort=effort,
+        max_tokens=8192,
+        timeout_seconds=OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS,
+    )
 
 
 def _normalize_takeaways(raw_takeaways: Any) -> list[str]:

@@ -377,7 +377,7 @@ async def _call_catalog_llm(
     """Invoke Gemini or OpenAI (multimodal vision or text) and return raw item dicts."""
     settings = load_settings()
 
-    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+    if settings.llm_provider in ("gemini", "openrouter") and settings.gemini_api_key:
         try:
             from google import genai
             from google.genai import types
@@ -451,7 +451,7 @@ async def _call_catalog_llm(
 
 def _has_vision_llm_configured() -> bool:
     settings = load_settings()
-    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+    if settings.llm_provider in ("gemini", "openrouter") and settings.gemini_api_key:
         return True
     if settings.llm_provider == "openai" and settings.openai_api_key:
         return True
