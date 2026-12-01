@@ -1,6 +1,8 @@
 import {
   AuditLogEntry,
   AuthUser,
+  CatalogImportConfirmResponse,
+  CatalogImportPreviewResponse,
   CategoryBlock,
   ConsistencyReport,
   CoPilotDiffItem,
@@ -91,6 +93,31 @@ export const api = {
     }),
   createCatalogItem: (payload: Record<string, unknown>) =>
     req<MasterItem>("/api/catalog/items", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  previewCatalogImport: (formData: FormData) =>
+    req<CatalogImportPreviewResponse>("/api/catalog/import/preview", {
+      method: "POST",
+      body: formData,
+    }),
+  confirmCatalogImport: (payload: {
+    file_name: string;
+    price_source: "SUPPLIER_PRICELIST" | "SUPPLIER_WRITTEN_QUOTE" | "MANUAL";
+    conflict_mode: "upsert" | "skip_existing";
+    ocr_used: boolean;
+    items: Array<{
+      sku_code: string;
+      category_code: string;
+      standard_name: string;
+      unit: string;
+      unit_cost: number;
+      default_shipping_cost: number;
+      aliases_json: string[];
+      matched_item_id: number | null;
+    }>;
+  }) =>
+    req<CatalogImportConfirmResponse>("/api/catalog/import/confirm", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

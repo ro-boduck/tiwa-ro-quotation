@@ -12,11 +12,22 @@ import {
   Package,
   Plus,
   Search,
+  Upload,
   X,
 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
+import {
+  CatalogImportModal,
+  PriceSourceOption,
+} from "@/components/catalog/CatalogImportModal";
+import { CatalogImportReview } from "@/components/catalog/CatalogImportReview";
 import { api, formatRp } from "@/lib/api";
-import { CategoryBlock, MasterItem } from "@/lib/types";
+import {
+  CatalogImportConfirmResponse,
+  CatalogImportPreviewResponse,
+  CategoryBlock,
+  MasterItem,
+} from "@/lib/types";
 
 type SortOption = "default" | "name_asc" | "cost_desc" | "cost_asc";
 
@@ -79,6 +90,12 @@ export default function CatalogPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [supportsBaseSelect, setSupportsBaseSelect] = useState(false);
+
+  // Bulk document import + review phase state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState<CatalogImportPreviewResponse | null>(null);
+  const [importPriceSource, setImportPriceSource] =
+    useState<PriceSourceOption>("SUPPLIER_PRICELIST");
 
   useEffect(() => {
     setSupportsBaseSelect(
@@ -248,21 +265,71 @@ export default function CatalogPage() {
     }
   };
 
+  const handleImportCommitted = async (res: CatalogImportConfirmResponse) => {
+    setImportPreview(null);
+    const parts: string[] = [];
+    if (res.created_count > 0) parts.push(`${res.created_count} item baru ditambahkan`);
+    if (res.updated_count > 0) parts.push(`${res.updated_count} item diperbarui`);
+    if (res.skipped_count > 0) parts.push(`${res.skipped_count} dilewati`);
+    setFeedback(
+      `Impor "${res.file_name}" selesai: ${parts.join(", ") || `${res.total_committed} item diproses`}`
+    );
+    window.setTimeout(() => setFeedback(null), 5000);
+    await load("");
+  };
+
+  if (importPreview) {
+    return (
+      <>
+        <CatalogImportReview
+          preview={importPreview}
+          initialPriceSource={importPriceSource}
+          categories={sortedCategories}
+          onCancel={() => setImportPreview(null)}
+          onReupload={() => setImportModalOpen(true)}
+          onCommitted={handleImportCommitted}
+        />
+        <CatalogImportModal
+          open={importModalOpen}
+          categories={sortedCategories}
+          onClose={() => setImportModalOpen(false)}
+          onExtracted={(preview, src) => {
+            setImportModalOpen(false);
+            setImportPriceSource(src);
+            setImportPreview(preview);
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col h-[100dvh] bg-[#FFFFFF]">
       <WorkspaceTopbar
         title="Katalog Komponen"
         right={
-          <button
-            type="button"
-            onClick={openAddDialog}
-            className="tiwa-primary-btn min-h-[38px] px-3 sm:px-4"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
-            <span>
-              Tambah<span className="hidden sm:inline"> SKU</span>
-            </span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="tiwa-secondary-btn min-h-[38px] px-3 sm:px-4"
+            >
+              <Upload className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                Impor<span className="hidden sm:inline"> Dokumen</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={openAddDialog}
+              className="tiwa-primary-btn min-h-[38px] px-3 sm:px-4"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+              <span>
+                Tambah<span className="hidden sm:inline"> SKU</span>
+              </span>
+            </button>
+          </div>
         }
       />
 
@@ -839,6 +906,17 @@ export default function CatalogPage() {
           </div>
         </form>
       </dialog>
+
+      <CatalogImportModal
+        open={importModalOpen}
+        categories={sortedCategories}
+        onClose={() => setImportModalOpen(false)}
+        onExtracted={(preview, src) => {
+          setImportModalOpen(false);
+          setImportPriceSource(src);
+          setImportPreview(preview);
+        }}
+      />
     </div>
   );
 }

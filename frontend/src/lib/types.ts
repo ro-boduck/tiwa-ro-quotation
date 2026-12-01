@@ -285,3 +285,47 @@ export interface RagQueryResponse {
   sources: RagSourceChunk[];
   total_indexed_chunks: number;
 }
+
+export interface CatalogImportCandidate {
+  row_id: string;
+  selected: boolean;
+  sku_code: string;
+  category_code: string;
+  category_name: string;
+  standard_name: string;
+  unit: string;
+  unit_cost: number;
+  default_shipping_cost: number;
+  aliases_json: string[];
+  match_status: "NEW" | "UPDATE_BY_SKU" | "UPDATE_BY_NAME";
+  matched_item_id: number | null;
+  existing_name: string | null;
+  existing_sku: string | null;
+  existing_unit_cost: number | null;
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  source_ref: string;
+  raw_excerpt: string;
+  warnings: string[];
+}
+
+export interface CatalogImportPreviewResponse {
+  file_name: string;
+  file_type: string;
+  extractor_mode: string;
+  ocr_used: boolean;
+  total_detected: number;
+  new_count: number;
+  update_count: number;
+  warning_count: number;
+  notices: string[];
+  items: CatalogImportCandidate[];
+}
+
+export interface CatalogImportConfirmResponse {
+  created_count: number;
+  updated_count: number;
+  skipped_count: number;
+  total_committed: number;
+  file_name: string;
+  items: MasterItem[];
+}

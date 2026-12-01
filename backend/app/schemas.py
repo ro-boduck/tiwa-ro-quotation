@@ -471,3 +471,66 @@ class RagQueryResponse(BaseModel):
     key_takeaways: list[str] = Field(default_factory=list)
     sources: list[RagSourceChunk] = Field(default_factory=list)
     total_indexed_chunks: int = 0
+
+
+class CatalogImportCandidate(BaseModel):
+    row_id: str
+    selected: bool = True
+    sku_code: str
+    category_code: str
+    category_name: str
+    standard_name: str
+    unit: str = "pcs"
+    unit_cost: float = 0.0
+    default_shipping_cost: float = 0.0
+    aliases_json: list[str] = Field(default_factory=list)
+    match_status: Literal["NEW", "UPDATE_BY_SKU", "UPDATE_BY_NAME"] = "NEW"
+    matched_item_id: int | None = None
+    existing_name: str | None = None
+    existing_sku: str | None = None
+    existing_unit_cost: float | None = None
+    confidence: Literal["HIGH", "MEDIUM", "LOW"] = "MEDIUM"
+    source_ref: str = ""
+    raw_excerpt: str = ""
+    warnings: list[str] = Field(default_factory=list)
+
+
+class CatalogImportPreviewResponse(BaseModel):
+    file_name: str
+    file_type: str
+    extractor_mode: str
+    ocr_used: bool = False
+    total_detected: int = 0
+    new_count: int = 0
+    update_count: int = 0
+    warning_count: int = 0
+    notices: list[str] = Field(default_factory=list)
+    items: list[CatalogImportCandidate] = Field(default_factory=list)
+
+
+class CatalogImportCommitItem(BaseModel):
+    sku_code: str
+    category_code: str
+    standard_name: str
+    unit: str = "pcs"
+    unit_cost: float = 0.0
+    default_shipping_cost: float = 0.0
+    aliases_json: list[str] = Field(default_factory=list)
+    matched_item_id: int | None = None
+
+
+class CatalogImportConfirmRequest(BaseModel):
+    file_name: str
+    price_source: Literal["SUPPLIER_PRICELIST", "SUPPLIER_WRITTEN_QUOTE", "MANUAL"] = "SUPPLIER_PRICELIST"
+    conflict_mode: Literal["upsert", "skip_existing"] = "upsert"
+    ocr_used: bool = False
+    items: list[CatalogImportCommitItem] = Field(default_factory=list)
+
+
+class CatalogImportConfirmResponse(BaseModel):
+    created_count: int = 0
+    updated_count: int = 0
+    skipped_count: int = 0
+    total_committed: int = 0
+    file_name: str
+    items: list[MasterItemOut] = Field(default_factory=list)

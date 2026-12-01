@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import uuid
 
 import openpyxl
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.config import UPLOADS_DIR
@@ -12,7 +14,15 @@ from app.auth import get_current_user, log_audit, require_roles
 from app.constants import CATEGORY_BLOCKS, CATEGORY_NAME_MAP
 from app.database import get_db
 from app.models import MasterItem, SubAssembly, User
-from app.schemas import MasterItemCreate, MasterItemOut, MasterItemUpdate
+from app.schemas import (
+    CatalogImportConfirmRequest,
+    CatalogImportConfirmResponse,
+    CatalogImportPreviewResponse,
+    MasterItemCreate,
+    MasterItemOut,
+    MasterItemUpdate,
+)
+from app.services.catalog_importer import VALID_CATEGORY_CODES, preview_catalog_document
 from app.services.catalog_seeder import seed_all_tiwa_data
 from app.services.marketplace_search import normalize_search_text
 
@@ -168,6 +178,169 @@ async def import_pricelist_excel(
     log_audit(db, user=user, action="IMPORT_PRICELIST_EXCEL", detail={"file": file.filename, "imported": imported})
     db.commit()
     return {"imported_or_updated": imported, "file": file.filename}
+
+
+@router.post("/import/preview", response_model=CatalogImportPreviewResponse)
+async def preview_catalog_import(
+    file: UploadFile = File(...),
+    default_category_code: str = Form(""),
+    ocr_mode: str = Form("auto"),
+    _user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    raw_bytes = await file.read()
+    filename = file.filename or "katalog"
+    ext = Path(filename).suffix.lower()
+    if ext not in (".pdf", ".xlsx", ".xlsm", ".docx"):
+        raise HTTPException(
+            status_code=400,
+            detail="Format file harus berupa PDF (.pdf), Excel (.xlsx/.xlsm), atau Word (.docx).",
+        )
+    if len(raw_bytes) == 0 or len(raw_bytes) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Ukuran file maksimal 20 MB.")
+    if ext == ".pdf" and not raw_bytes.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="File PDF tidak valid.")
+    if ext in (".xlsx", ".xlsm", ".docx") and not raw_bytes.startswith(b"PK\x03\x04"):
+        raise HTTPException(status_code=400, detail="File dokumen Office tidak valid.")
+
+    clean_default_cat = default_category_code.strip() or None
+    if clean_default_cat and clean_default_cat not in VALID_CATEGORY_CODES:
+        clean_default_cat = None
+    clean_ocr_mode = "force_ocr" if ocr_mode == "force_ocr" else "auto"
+
+    tmp_path = UPLOADS_DIR / f"cat_preview_{uuid.uuid4().hex[:12]}{ext}"
+    tmp_path.write_bytes(raw_bytes)
+    try:
+        return await preview_catalog_document(
+            tmp_path,
+            filename,
+            db,
+            default_category_code=clean_default_cat,
+            ocr_mode=clean_ocr_mode,
+        )
+    finally:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+@router.post("/import/confirm", response_model=CatalogImportConfirmResponse)
+def confirm_catalog_import(
+    payload: CatalogImportConfirmRequest,
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="Pilih minimal 1 item untuk dimasukkan ke database.")
+
+    existing_all = db.query(MasterItem).all()
+    by_id: dict[int, MasterItem] = {it.id: it for it in existing_all}
+    by_sku: dict[str, MasterItem] = {it.sku_code.strip().upper(): it for it in existing_all}
+    by_norm_name: dict[str, MasterItem] = {
+        normalize_search_text(it.standard_name): it
+        for it in existing_all
+        if normalize_search_text(it.standard_name)
+    }
+
+    created_count = 0
+    updated_count = 0
+    skipped_count = 0
+    committed_rows: list[MasterItem] = []
+    now_ts = datetime.now(timezone.utc)
+
+    for idx, row in enumerate(payload.items, start=1):
+        name = row.standard_name.strip()
+        if len(name) < 2:
+            skipped_count += 1
+            continue
+        cat_code = row.category_code if row.category_code in VALID_CATEGORY_CODES else "09_MEMBRANE_HOUSING"
+        cat_name = CATEGORY_NAME_MAP.get(cat_code, cat_code)
+        unit = (row.unit or "pcs").strip()[:32] or "pcs"
+        unit_cost = max(0.0, float(row.unit_cost or 0.0))
+        ship_cost = max(0.0, float(row.default_shipping_cost or 0.0))
+        sku_clean = row.sku_code.strip().upper()[:120]
+        if not sku_clean:
+            sku_clean = f"IMP-{cat_code.split('_')[0]}-{idx:03d}"
+
+        norm_name = normalize_search_text(name)
+        target: MasterItem | None = None
+        if row.matched_item_id and row.matched_item_id in by_id:
+            target = by_id[row.matched_item_id]
+        elif sku_clean in by_sku:
+            target = by_sku[sku_clean]
+        elif norm_name and norm_name in by_norm_name:
+            target = by_norm_name[norm_name]
+
+        if target is not None:
+            if payload.conflict_mode == "skip_existing":
+                skipped_count += 1
+                continue
+            target.standard_name = name[:400]
+            target.category_code = cat_code
+            target.category_name = cat_name
+            target.unit = unit
+            target.unit_cost = unit_cost
+            target.default_shipping_cost = ship_cost
+            target.price_source = payload.price_source
+            target.price_updated_at = now_ts
+            merged_aliases = list(dict.fromkeys([*(target.aliases_json or []), *(row.aliases_json or [])]))
+            target.aliases_json = merged_aliases[:15]
+            updated_count += 1
+            committed_rows.append(target)
+            continue
+
+        # Ensure unique SKU before insert
+        candidate_sku = sku_clean
+        suffix = 2
+        while candidate_sku in by_sku:
+            candidate_sku = f"{sku_clean[:112]}-{suffix}"
+            suffix += 1
+
+        new_item = MasterItem(
+            sku_code=candidate_sku,
+            category_code=cat_code,
+            category_name=cat_name,
+            standard_name=name[:400],
+            unit=unit,
+            unit_cost=unit_cost,
+            default_shipping_cost=ship_cost,
+            aliases_json=list(dict.fromkeys(a.strip() for a in (row.aliases_json or []) if a.strip()))[:15],
+            price_source=payload.price_source,
+            price_updated_at=now_ts,
+        )
+        db.add(new_item)
+        by_sku[candidate_sku] = new_item
+        if norm_name:
+            by_norm_name[norm_name] = new_item
+        created_count += 1
+        committed_rows.append(new_item)
+
+    log_audit(
+        db,
+        user=user,
+        action="CONFIRM_CATALOG_IMPORT",
+        detail={
+            "file": payload.file_name,
+            "created": created_count,
+            "updated": updated_count,
+            "skipped": skipped_count,
+            "conflict_mode": payload.conflict_mode,
+            "ocr_used": payload.ocr_used,
+        },
+    )
+    db.commit()
+    for obj in committed_rows:
+        db.refresh(obj)
+
+    return {
+        "created_count": created_count,
+        "updated_count": updated_count,
+        "skipped_count": skipped_count,
+        "total_committed": len(committed_rows),
+        "file_name": payload.file_name,
+        "items": committed_rows,
+    }
 
 
 @router.post("/reseed-tiwa")
