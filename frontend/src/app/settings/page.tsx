@@ -197,12 +197,7 @@ export default function SettingsPage() {
 
                 <div>
                   <label htmlFor="gem-key" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    Gemini API Key{" "}
-                    {settings?.has_gemini_api_key && (
-                      <span className="mono-num text-[#64748B]">
-                        (Tersimpan: {settings.gemini_api_key_masked})
-                      </span>
-                    )}
+                    Gemini API Key
                   </label>
                   <input
                     id="gem-key"
@@ -216,12 +211,7 @@ export default function SettingsPage() {
 
                 <div>
                   <label htmlFor="oai-key" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    OpenAI API Key{" "}
-                    {settings?.has_openai_api_key && (
-                      <span className="mono-num text-[#64748B]">
-                        (Tersimpan: {settings.openai_api_key_masked})
-                      </span>
-                    )}
+                    OpenAI API Key
                   </label>
                   <input
                     id="oai-key"
@@ -235,12 +225,7 @@ export default function SettingsPage() {
 
                 <div>
                   <label htmlFor="serp-key" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    Serper.dev Search API Key{" "}
-                    {settings?.has_serper_api_key && (
-                      <span className="mono-num text-[#64748B]">
-                        (Tersimpan: {settings.serper_api_key_masked})
-                      </span>
-                    )}
+                    Serper.dev Search API Key
                   </label>
                   <input
                     id="serp-key"
@@ -254,12 +239,7 @@ export default function SettingsPage() {
 
                 <div>
                   <label htmlFor="or-key" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    OpenRouter API Key{" "}
-                    {settings?.has_openrouter_api_key && (
-                      <span className="mono-num text-[#64748B]">
-                        (Tersimpan: {settings.openrouter_api_key_masked})
-                      </span>
-                    )}
+                    OpenRouter API Key
                   </label>
                   <input
                     id="or-key"
