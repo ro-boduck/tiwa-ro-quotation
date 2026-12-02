@@ -525,6 +525,7 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     # 9. MEMBRANE & HOUSING + SUB-ASSEMBLY EXPANSION
     dia_label = _infer_membrane_diameter_label(membrane_model)
     size_token = "4040" if "4040" in membrane_model else ("4021" if "4021" in membrane_model else ("2521" if "2521" in membrane_model else ("2540" if "2540" in membrane_model else membrane_model.split()[0])))
+    mem_brand = str(proj.get("membrane_brand") or "DuPont FilmTec")
     mem_q = (
         db.query(MasterItem)
         .filter(
@@ -534,11 +535,23 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
             ~MasterItem.standard_name.ilike("%Spare Part%"),
         )
     )
-    mem_item = mem_q.filter(MasterItem.standard_name.ilike(f"%{membrane_model}%")).first()
-    if not mem_item:
-        mem_item = mem_q.filter(MasterItem.standard_name.ilike(f"%{size_token}%")).first()
+    brand_tok = "FilmTec" if "filmtec" in mem_brand.lower() or "dupont" in mem_brand.lower() else mem_brand.split()[0]
+    series_tok = "SW30" if "sw30" in membrane_model.lower() else ("BW30" if "bw30" in membrane_model.lower() else size_token)
+    mem_item = (
+        mem_q.filter(MasterItem.standard_name.ilike(f"%{membrane_model}%")).first()
+        or mem_q.filter(
+            MasterItem.standard_name.ilike(f"%{brand_tok}%"),
+            MasterItem.standard_name.ilike(f"%{series_tok}%"),
+            MasterItem.standard_name.ilike(f"%{size_token}%"),
+        ).first()
+        or mem_q.filter(
+            MasterItem.standard_name.ilike(f"%{brand_tok}%"),
+            MasterItem.standard_name.ilike(f"%{size_token}%"),
+        ).first()
+        or mem_q.filter(MasterItem.standard_name.ilike(f"%{size_token}%")).first()
+    )
     mem_cost = mem_item.unit_cost if mem_item and mem_item.unit_cost > 0 else (3500000.0 if dia_label == "4 inch" else (2500000.0 if dia_label == "2.5 inch" else 8600000.0))
-    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", f"Membrane {proj.get('membrane_brand', 'DuPont FilmTec')} {membrane_model}", membrane_qty, "pcs", mem_cost, shipping_cost=50000.0, master_item=mem_item)
+    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", f"Membrane {mem_brand} {membrane_model}", membrane_qty, "pcs", mem_cost, shipping_cost=50000.0, master_item=mem_item)
 
     hsg_base = (
         db.query(MasterItem)

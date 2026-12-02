@@ -166,9 +166,11 @@ def test_parewa_4040_bom_uses_4inch_housing_ppr_permeate_frp1054_dosing_and_cip2
         for r in rows:
             by_cat.setdefault(r.category_code, []).append(r.item_name)
 
-        # 1. Housing must be 4 inch (never 8 inch for 4040!)
+        # 1. Housing must be 4 inch (never 8 inch for 4040!) and DuPont BW30-4040 price = 3,500,000
         hsg_names = [n for n in by_cat["09_MEMBRANE_HOUSING"] if "Housing Membrane" in n]
         assert hsg_names and all("4 inch" in n and "8 inch" not in n for n in hsg_names)
+        mem_rows = [r for r in rows if r.category_code == "09_MEMBRANE_HOUSING" and "Membrane DuPont" in r.item_name]
+        assert mem_rows and mem_rows[0].unit_cost == 3500000.0
 
         # 2. Permeate must use PPR (not SS316) when SS316 is not requested/required
         perm_names = by_cat["03_PERMEATE_SS316"]
