@@ -1,0 +1,563 @@
+[
+  {
+    "pdf_page": 1,
+    "section_title": "General Data",
+    "markdown": "# General Data\n\n## Performance scope\n\n*(Performance scope charts for 50Hz and 60Hz showing Q vs H for CHL, CHLK, CHLF(T) 2, 4, 8, 12, 16, 20)*\n\n## Application\n\nCHL, CHLK and CHLF(T) type pump are mainly used in industrial field:\n- Air-conditioning system\n- Cooling system\n- Industrial cleaning\n- Water treatment (Water purification)\n- Aquiculture\n- Fertilizing / metering system\n- Environmental application\n- Other special applications\n\n## Applicable medium\n\n- Thin and clean non-flammable and non-explosive liquid without solid granules and fibers.\n- Mineral water, soft water, pure water, edible vegetable oil and other light chemical mediums.\n- When the density or viscosity of to-be-conveyed liquid is larger than that of water, it is necessary to select a driving motor of high-power.\n- Whether a specific liquid is suitable for the pump depends on many factors, among which the most important ones are chlorine content, PH value, temperature, solvent and oil content.\n\n## Pump\n\n- Horizontal multistage non-self-priming centrifugal pump, attached with long shaft electric motor.\n- Compact structure renders small size of pump; axial inlet and radial outlet.\n\n## Curve conditions\n\nFollowing conditions are suitable for the performance curves shown above.\n- All curves are based on the measured values of 50Hz: constant motor speed 2900r/min, 60 Hz: constant motor speed 3500 r/min;\n- Curve tolerance in conformity with ISO9906 Annex A.\n- Measurement is done with 20\\u2103 air-free water, kinematic viscosity of 1mm\\u00b2/sec.\n- The operation of pump shall refer to the performance region described by the thickened curve to prevent overheating due to too small flow rate or overload of motor due to too large flow rate.\n\n## Motor\n\n- TEFC motor 2-pole\n- Protection class: IP55\n- Insulation class: F\n- Standard voltage, 50Hz: $1 \\times 220-240V$\n  $3 \\times 220-240V/380-415V$\n- Standard voltage, 60Hz: $1 \\times 220-240V$\n  $3 \\times 220-240V/380-415V$\n- Single phase motor (max) : 2.4kW\n\n## Operation condition\n\n- Liquid temperature:\n  Normal temperature type: $-15\\u2103 \\sim +70\\u2103$\n  Hot water type: $-15\\u2103 \\sim +110\\u2103$\n- Ambient temperature: up to $+40\\u2103$\n- Max. operation pressure: 10 bar\n- Max. inlet pressure is limited by max. Operation pressure\n\n| Connection port | CHL/CHLK/CHLF(T)2 | CHL/CHLK/CHLF(T)4 | CHL/CHLK8, 12, 16, 20 | CHLF(T)8 | CHLF(T)12 | CHLF(T)16, 20 |\n|---|---|---|---|---|---|---|\n| Inlet | G1 | $G1\\frac{1}{4}$ | G2 | $G1\\frac{1}{2}$ | $G1\\frac{1}{2}$ | G2 |\n| Outlet | G1 | G1 | G2 | $G1\\frac{1}{4}$ | $G1\\frac{1}{2}$ | G2 |",
+    "performance_rows": []
+  },
+  {
+    "pdf_page": 2,
+    "section_title": "General Data",
+    "markdown": "# General Data\n\n## Definition of Model\n\n### CHL Example\nCHL 4 - 30\n- Stage × 10\n- Rated flow $m^3/h$\n- Light horizontal multistage centrifugal pump (Flow passage components stainless steel 304 or 316)\n\n### CHLK Example\nCHL K 4 - 30\n- Stage × 10\n- Rated flow $m^3/h$\n- Stainless steel air-conditioning pump\n- Light horizontal multistage centrifugal pump (Flow passage components stainless steel 304 or 316)\n\n### CHLF(T) Example\nCHLF(T) 4 - 30\n- Stage × 10\n- Rated flow $m^3/h$\n- Light horizontal multistage centrifugal pump (F stands for \"section type\", T means \"Suction and discharge are made of cast iron\"; stainless steel, omitted)\n\n## Material CHL/CHLK\n\n| No. | Name | Material | AISI / ASTM |\n| :--- | :--- | :--- | :--- |\n| 1 | Inlet and outlet chamber | Stainless steel | AISI304 |\n| 2 | Connection pipe | Stainless steel | AISI304 |\n| 3 | Clamp plate | Stainless steel | AISI304 |\n| 4 | Impeller | Stainless steel | AISI304 |\n| 5 | Shaft | Stainless steel | AISI304 |\n| 6 | Plug | Stainless steel | AISI304 |\n| 7 | Discharge diffuser | Stainless steel | AISI304 |\n| 8 | Mechanical seal | | |\n| 9 | Motor end cover | Aluminum alloy | |\n| 10 | Base plate | Steel plate | AISI1015 |\n| 11 | Spannband | Stainless steel | AISI304 |\n| 12 | Diffuser | Stainless steel | AISI304 |\n| 13 | Support diffuser | Stainless steel | AISI304 |\n| 14 | Inducer | Stainless steel | AISI304 |\n\n## Material CHLF/CHLF(T)\n\n| No. | Name | Material | AISI / ASTM |\n| :--- | :--- | :--- | :--- |\n| 2 | Plug | Stainless steel | AISI304 |\n| 3 | Bearing | Tungsten carbide | |\n| 4 | Impeller | Stainless steel | AISI304 |\n| 5 | Shaft | Stainless steel | AISI304 |\n| 8 | Mechanical seal | | |\n| 9 | Motor end cover | Aluminum alloy | |\n| 10 | Base plate | Steel plate | AISI1015 |\n| 11 | Staybolt | Stainless steel | AISI304 |\n| 12 | Diffuscr | Stainless steel | AISI304 |\n| 13 | Support diffuser | Stainless steel | AISI304 |\n| 14 | Impeller sleeve | Stainless steel | AISI304 |\n\n**CHLF**\n\n| No. | Name | Material | AISI / ASTM |\n| :--- | :--- | :--- | :--- |\n| 1 | Suction | Stainless steel | AISI304 |\n| 7 | Discharge | Stainless steel | AISI304 |\n\n**CHLF(T)**\n\n| No. | Name | Material | AISI / ASTM |\n| :--- | :--- | :--- | :--- |\n| 1 | Suction | Cast iron | ASTM25B |\n| 7 | Discharge | Cast iron | ASTM25B |\n\n## Section drawing CHL,CHLK2,4\n\n## Section drawing CHL,CHLK8,12,16,20\n\n## Section drawing CHLF,CHLF(T)",
+    "performance_rows": []
+  },
+  {
+    "pdf_page": 3,
+    "section_title": "CHLF/CHLF(T)2,50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)2,50Hz Technical Data\n\n## Performance curve ISO9906 Annex A\n\n![Performance Curve](placeholder)\n\n## Performance table\n\n| Model | Driving motor (kW) | Driving motor (hp) | Q (m³/h) | 0.5 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | |\n| CHLF(T)2-20 | 0.37 | 0.5 | H (m) | 19 | 18 | 16.5 | 15 | 13 | 10 | 7.5 |\n| CHLF(T)2-30 | 0.55 | 0.75 | H (m) | 28 | 26.5 | 24.5 | 22 | 19 | 15.5 | 12 |\n| CHLF(T)2-40 | 0.55 | 0.75 | H (m) | 36 | 34.5 | 33 | 29 | 25 | 20.5 | 16 |\n| CHLF(T)2-50 | 0.55 | 0.75 | H (m) | 45.5 | 43 | 40 | 36 | 31.5 | 26.5 | 20.5 |\n| CHLF(T)2-60 | 0.75 | 1 | H (m) | 53.5 | 51 | 48 | 44 | 39 | 32 | 24 |\n\n## Installation sketch\n\n![Installation sketch](placeholder)\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Weight (kg) |\n| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | |\n| | | L1 | L2 | L3 | D | H | K | |\n| Three-phase/single-phase | CHLF(T)2-20 | 305 | 87 | 84 | 145 | 215/230 | 96 | 15 |\n| Three-phase/single-phase | CHLF(T)2-30 | 323 | 105 | 102 | 145 | 215/230 | 96 | 15 |\n| Three-phase/single-phase | CHLF(T)2-40 | 341 | 123 | 120 | 145 | 215/230 | 96 | 15 |\n| Three-phase/single-phase | CHLF(T)2-50 | 359 | 141 | 138 | 145 | 215/230 | 96 | 15 |\n| Three-phase/single-phase | CHLF(T)2-60 | 422 | 159 | 156 | 170 | 225/245 | 100 | 17 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)2-20",
+        "kw": 0.37,
+        "hp": 0.5,
+        "q_h_points": {
+          "0.5": 19.0,
+          "1.0": 18.0,
+          "1.5": 16.5,
+          "2.0": 15.0,
+          "2.5": 13.0,
+          "3.0": 10.0,
+          "3.5": 7.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)2-30",
+        "kw": 0.55,
+        "hp": 0.75,
+        "q_h_points": {
+          "0.5": 28.0,
+          "1.0": 26.5,
+          "1.5": 24.5,
+          "2.0": 22.0,
+          "2.5": 19.0,
+          "3.0": 15.5,
+          "3.5": 12.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)2-40",
+        "kw": 0.55,
+        "hp": 0.75,
+        "q_h_points": {
+          "0.5": 36.0,
+          "1.0": 34.5,
+          "1.5": 33.0,
+          "2.0": 29.0,
+          "2.5": 25.0,
+          "3.0": 20.5,
+          "3.5": 16.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)2-50",
+        "kw": 0.55,
+        "hp": 0.75,
+        "q_h_points": {
+          "0.5": 45.5,
+          "1.0": 43.0,
+          "1.5": 40.0,
+          "2.0": 36.0,
+          "2.5": 31.5,
+          "3.0": 26.5,
+          "3.5": 20.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)2-60",
+        "kw": 0.75,
+        "hp": 1.0,
+        "q_h_points": {
+          "0.5": 53.5,
+          "1.0": 51.0,
+          "1.5": 48.0,
+          "2.0": 44.0,
+          "2.5": 39.0,
+          "3.0": 32.0,
+          "3.5": 24.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.0
+      }
+    ]
+  },
+  {
+    "pdf_page": 4,
+    "section_title": "CHLF/CHLF(T)4, 50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)4, 50Hz\n\n## Performance curve\nISO9906 Annex A\n\n*(Performance curves for CHLF(T)4 showing H [m], H [ft], Q [IM.GPM], Q [US.GPM], Q [m³/h], Q [l/s], P2 [hp], P2 [kW], NPSH [ft], NPSH [m], and Eta [%] curves with model designations -20 through -60)*\n\n## Performance table\n\n| Model | Driving motor | Q (m³/h) | 1 | 2 | 3 | 4 | 5 | 6 | 7 |\n|---|---|---|---|---|---|---|---|---|---|\n| | (kW) | (hp) | | | | | | | |\n| CHLF(T)4-20 | 0.55 | 0.75 | H (m) | 19 | 18 | 17 | 15 | 12.5 | 10 | 8 |\n| CHLF(T)4-30 | 0.55 | 0.75 | | 28 | 27 | 26 | 23.5 | 20.5 | 17 | 13 |\n| CHLF(T)4-40 | 0.75 | 1 | | 37.5 | 36 | 34 | 31 | 27 | 23 | 19 |\n| CHLF(T)4-50 | 1.1 | 1.5 | | 47 | 45 | 42.5 | 39 | 34 | 29 | 23 |\n| CHLF(T)4-60 | 1.1 | 1.5 | | 56 | 54 | 51 | 47 | 41.5 | 35.5 | 28 |\n\n## Installation sketch\n\n*(Diagrams showing pump dimensions including K, L1, L2, L3, D, H, 108, 130, 138, 160, G1, G1 1/4, 4-φ9, 182, 110)*\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Weight (kg) |\n|---|---|---|---|---|---|---|---|\n| | | L1 | L2 | L3 | D | H | K | |\n| Three-phase / single-phase | CHLF(T)4-20 | 329 | 105 | 102 | 145 | 215/230 | /96 | 15 |\n| | CHLF(T)4-30 | 356 | 132 | 129 | 145 | 215/230 | /96 | 15 |\n| | CHLF(T)4-40 | 416 | 162 | 156 | 170 | 225/245 | /100 | 17 |\n| | CHLF(T)4-50 | 455 | 188 | 183 | 170 | 225/245 | /100 | 17 |\n| | CHLF(T)4-60 | 482 | 213 | 210 | 170 | 225/245 | /100 | 17 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)4-20",
+        "kw": 0.55,
+        "hp": 0.75,
+        "q_h_points": {
+          "1": 19,
+          "2": 18,
+          "3": 17,
+          "4": 15,
+          "5": 12.5,
+          "6": 10,
+          "7": 8
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)4-30",
+        "kw": 0.55,
+        "hp": 0.75,
+        "q_h_points": {
+          "1": 28,
+          "2": 27,
+          "3": 26,
+          "4": 23.5,
+          "5": 20.5,
+          "6": 17,
+          "7": 13
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 15.0
+      },
+      {
+        "model": "CHLF(T)4-40",
+        "kw": 0.75,
+        "hp": 1.0,
+        "q_h_points": {
+          "1": 37.5,
+          "2": 36,
+          "3": 34,
+          "4": 31,
+          "5": 27,
+          "6": 23,
+          "7": 19
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.0
+      },
+      {
+        "model": "CHLF(T)4-50",
+        "kw": 1.1,
+        "hp": 1.5,
+        "q_h_points": {
+          "1": 47,
+          "2": 45,
+          "3": 42.5,
+          "4": 39,
+          "5": 34,
+          "6": 29,
+          "7": 23
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.0
+      },
+      {
+        "model": "CHLF(T)4-60",
+        "kw": 1.1,
+        "hp": 1.5,
+        "q_h_points": {
+          "1": 56,
+          "2": 54,
+          "3": 51,
+          "4": 47,
+          "5": 41.5,
+          "6": 35.5,
+          "7": 28
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.0
+      }
+    ]
+  },
+  {
+    "pdf_page": 5,
+    "section_title": "CHLF/CHLF(T)8, 50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)8,50Hz\n\n## Performance curve\nISO9906 Annex A\n\nCHLF(T)8\n\n## Performance table\n\n| Model | Driving motor (kW) | Driving motor (hp) | Q (m³/h) | 5 | 6 | 7 | 8 | 9 | 10 | 11 |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| CHLF(T)8-10 | 0.75 | 1 | H (m) | 10 | 9.5 | 9.3 | 9 | 8 | 7.5 | 7 |\n| CHLF(T)8-20 | 0.75 | 1 | H (m) | 20 | 19.5 | 19 | 18 | 17 | 15.5 | 14 |\n| CHLF(T)8-30 | 1.1 | 1.5 | H (m) | 29.5 | 29 | 28 | 27 | 25 | 23 | 21 |\n| CHLF(T)8-40 | 1.5 | 2 | H (m) | 39 | 38 | 37 | 35 | 33 | 30.5 | 27.5 |\n| CHLF(T)8-50 | 2.2 | 3 | H (m) | 51 | 49.5 | 47.5 | 45 | 42.5 | 39.5 | 36 |\n\n## Installation sketch\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Weight (kg) |\n| --- | --- | L1 | L2 | L3 | D | H | K | Weight (kg) |\n| Three-phase / single-phase | CHLF(T)8-10 | 395 | 126 | 108 | 170 | 230/265 | /100 | 20 |\n| Three-phase / single-phase | CHLF(T)8-20 | 395 | 126 | 108 | 170 | 230/265 | /100 | 20 |\n| Three-phase / single-phase | CHLF(T)8-30 | 425 | 156 | 138 | 170 | 230/265 | /100 | 25 |\n| Three-phase / single-phase | CHLF(T)8-40 | 490 | 186 | 168 | 180 | 240/270 | /100 | 28 |\n| Three-phase / single-phase | CHLF(T)8-50 | 520 | 216 | 198 | 180 | 240/270 | /100 | 30 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)8-10",
+        "kw": 0.75,
+        "hp": 1.0,
+        "q_h_points": {
+          "5": 10,
+          "6": 9.5,
+          "7": 9.3,
+          "8": 9,
+          "9": 8,
+          "10": 7.5,
+          "11": 7
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 20.0
+      },
+      {
+        "model": "CHLF(T)8-20",
+        "kw": 0.75,
+        "hp": 1.0,
+        "q_h_points": {
+          "5": 20,
+          "6": 19.5,
+          "7": 19,
+          "8": 18,
+          "9": 17,
+          "10": 15.5,
+          "11": 14
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 20.0
+      },
+      {
+        "model": "CHLF(T)8-30",
+        "kw": 1.1,
+        "hp": 1.5,
+        "q_h_points": {
+          "5": 29.5,
+          "6": 29,
+          "7": 28,
+          "8": 27,
+          "9": 25,
+          "10": 23,
+          "11": 21
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 25.0
+      },
+      {
+        "model": "CHLF(T)8-40",
+        "kw": 1.5,
+        "hp": 2.0,
+        "q_h_points": {
+          "5": 39,
+          "6": 38,
+          "7": 37,
+          "8": 35,
+          "9": 33,
+          "10": 30.5,
+          "11": 27.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 28.0
+      },
+      {
+        "model": "CHLF(T)8-50",
+        "kw": 2.2,
+        "hp": 3.0,
+        "q_h_points": {
+          "5": 51,
+          "6": 49.5,
+          "7": 47.5,
+          "8": 45,
+          "9": 42.5,
+          "10": 39.5,
+          "11": 36
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 30.0
+      }
+    ]
+  },
+  {
+    "pdf_page": 6,
+    "section_title": "CHLF/CHLF(T)12, 50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)12, 50Hz\n\n## Performance curve ISO9906 Annex A\n\n*(Performance curve chart showing H [m] / [ft] vs Q [m³/h], [l/s], [US.GPM], [IM.GPM], along with P2 [hp] / [kW], NPSH [ft] / [m], and Eta [%])*-\n\n## Performance table\n\n| Model | Driving motor (kW) | Driving motor (hp) | Q (m³/h) | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|--|\n| CHLF(T)12-10 | 0.75 | 1 | H (m) | 11.5 | 11.2 | 11 | 10.5 | 10 | 9.5 | 9 | 8 | 7 | 6 |\n| CHLF(T)12-20 | 1.2 | 1.6 | H (m) | 23 | 22.5 | 22 | 21.5 | 20.5 | 19.5 | 18.5 | 17 | 15.5 | 13 |\n| CHLF(T)12-30 | 1.8 | 2.4 | H (m) | 35 | 34.5 | 33.5 | 32.5 | 31 | 29.5 | 28 | 26 | 23.5 | 20 |\n| CHLF(T)12-40 | 2.4 | 3.3 | H (m) | 47 | 46 | 45 | 43.5 | 41.5 | 39.5 | 37.5 | 35 | 31.5 | 27.5 |\n| CHLF(T)12-50 | 3 | 4 | H (m) | 60 | 58 | 56.5 | 55 | 52.5 | 50 | 47 | 44 | 40 | 35 |\n\n## Installation sketch\n\n*(Diagram showing pump dimensions, inlet/outlet ports G1 1/2, G1/4, mounting holes 4-Ø9, 108, 130, 138, 160, L1, L2, L3, H, D, E, N, K)*\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Weight (kg) |\n|---|---|---|---|---|---|---|---|---|---|---|\n| Motor | Model | L1 | L2 | L3 | H | D | E | N | K | Weight (kg) |\n| Three-phase/ single-phase | CHLF(T)12-10 | 395 | 126 | 108 | 230/265 | 170 | 228 | 118 | /100 | 20 |\n| Three-phase/ single-phase | CHLF(T)12-20 | 395 | 126 | 108 | 230/265 | 170 | 228 | 118 | /100 | 21 |\n| Three-phase/ single-phase | CHLF(T)12-30 | 460 | 156 | 138 | 240/270 | 180 | 228 | 118 | /100 | 25 |\n| Three-phase/ single-phase | CHLF(T)12-40 | 490 | 186 | 168 | 240/270 | 180 | 228 | 118 | /100 | 29 |\n| Three-phase/ single-phase | CHLF(T)12-50 | 555 | 216 | 198 | 270/ | 195 | 240 | 126 | | 34 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)12-10",
+        "kw": 0.75,
+        "hp": 1.0,
+        "q_h_points": {
+          "7": 11.5,
+          "8": 11.2,
+          "9": 11.0,
+          "10": 10.5,
+          "11": 10.0,
+          "12": 9.5,
+          "13": 9.0,
+          "14": 8.0,
+          "15": 7.0,
+          "16": 6.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 20.0
+      },
+      {
+        "model": "CHLF(T)12-20",
+        "kw": 1.2,
+        "hp": 1.6,
+        "q_h_points": {
+          "7": 23.0,
+          "8": 22.5,
+          "9": 22.0,
+          "10": 21.5,
+          "11": 20.5,
+          "12": 19.5,
+          "13": 18.5,
+          "14": 17.0,
+          "15": 15.5,
+          "16": 13.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 21.0
+      },
+      {
+        "model": "CHLF(T)12-30",
+        "kw": 1.8,
+        "hp": 2.4,
+        "q_h_points": {
+          "7": 35.0,
+          "8": 34.5,
+          "9": 33.5,
+          "10": 32.5,
+          "11": 31.0,
+          "12": 29.5,
+          "13": 28.0,
+          "14": 26.0,
+          "15": 23.5,
+          "16": 20.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 25.0
+      },
+      {
+        "model": "CHLF(T)12-40",
+        "kw": 2.4,
+        "hp": 3.3,
+        "q_h_points": {
+          "7": 47.0,
+          "8": 46.0,
+          "9": 45.0,
+          "10": 43.5,
+          "11": 41.5,
+          "12": 39.5,
+          "13": 37.5,
+          "14": 35.0,
+          "15": 31.5,
+          "16": 27.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 29.0
+      },
+      {
+        "model": "CHLF(T)12-50",
+        "kw": 3.0,
+        "hp": 4.0,
+        "q_h_points": {
+          "7": 60.0,
+          "8": 58.0,
+          "9": 56.5,
+          "10": 55.0,
+          "11": 52.5,
+          "12": 50.0,
+          "13": 47.0,
+          "14": 44.0,
+          "15": 40.0,
+          "16": 35.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 34.0
+      }
+    ]
+  },
+  {
+    "pdf_page": 7,
+    "section_title": "CHLF/CHLF(T)16, 50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)16, 50Hz\n\n## Performance curve & ISO9906 Annex A\n\n*(Performance curves for CHLF(T)16 showing Head H vs Flow Q, P2 power, NPSH, and Eta)*\n\n## Performance table\n\n| Model | Driving motor (kW) | Driving motor (hp) | Q ($m^3/h$) | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| CHLF(T)16-10 | 1.1 | 1.5 | H (m) | 12.8 | 12.5 | 12 | 11.5 | 10.5 | 9.5 | 8 | 7 |\n| CHLF(T)16-20 | 2.2 | 3 | H (m) | 26 | 25 | 24 | 23 | 21.7 | 20 | 18 | 15.5 |\n| CHLF(T)16-30 | 3 | 4 | H (m) | 40 | 39 | 38 | 36 | 34 | 31.5 | 29 | 25 |\n| CHLF(T)16-40 | 4 | 5.5 | H (m) | 53.5 | 52 | 50 | 48 | 45 | 42 | 38 | 33.5 |\n\n## Installation sketch\n\n*(Schematic diagrams showing pump dimensions A, B, D, E, H, K, M, N, L1, L2, L3, J, d)*\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Weight (kg) |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| | | L1 | L2 | L3 | H | D | E | N | A | M | B | J | d | K | |\n| Three-phase / single-phase | CHLF(T)16-10 | 423 | 151 | 126 | 230/265 | 170 | 227 | 117 | 130 | 108 | 160 | 138 | 9 | /100 | 17.5 |\n| Three-phase / single-phase | CHLF(T)16-20 | 455 | 151 | 126 | 240/270 | 180 | 228 | 118 | 130 | 108 | 160 | 138 | 9 | /100 | 27 |\n| Three-phase / single-phase | CHLF(T)16-30 | 561 | 196 | 171 | 270/ | 195 | 240 | 130 | 130 | 108 | 160 | 138 | 9 | | 33 |\n| Three-phase / single-phase | CHLF(T)16-40 | 621 | 340 | 216 | 270/ | 220 | 230 | 120 | 230 | 190 | 170 | 140 | 12 | | 41 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)16-10",
+        "kw": 1.1,
+        "hp": 1.5,
+        "q_h_points": {
+          "8": 12.8,
+          "10": 12.5,
+          "12": 12.0,
+          "14": 11.5,
+          "16": 10.5,
+          "18": 9.5,
+          "20": 8.0,
+          "22": 7.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.5
+      },
+      {
+        "model": "CHLF(T)16-20",
+        "kw": 2.2,
+        "hp": 3.0,
+        "q_h_points": {
+          "8": 26.0,
+          "10": 25.0,
+          "12": 24.0,
+          "14": 23.0,
+          "16": 21.7,
+          "18": 20.0,
+          "20": 18.0,
+          "22": 15.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 27.0
+      },
+      {
+        "model": "CHLF(T)16-30",
+        "kw": 3.0,
+        "hp": 4.0,
+        "q_h_points": {
+          "8": 40.0,
+          "10": 39.0,
+          "12": 38.0,
+          "14": 36.0,
+          "16": 34.0,
+          "18": 31.5,
+          "20": 29.0,
+          "22": 25.0
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 33.0
+      },
+      {
+        "model": "CHLF(T)16-40",
+        "kw": 4.0,
+        "hp": 5.5,
+        "q_h_points": {
+          "8": 53.5,
+          "10": 52.0,
+          "12": 50.0,
+          "14": 48.0,
+          "16": 45.0,
+          "18": 42.0,
+          "20": 38.0,
+          "22": 33.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 41.0
+      }
+    ]
+  },
+  {
+    "pdf_page": 8,
+    "section_title": "CHLF/CHLF(T) 20, 50Hz Technical Data",
+    "markdown": "# CHLF/CHLF(T)20, 50Hz\n\n## Performance curve\nISO9906 Annex A\n\n*(Includes performance curves for CHLF(T)20 with -40, -30, -20, -10 stages, showing H [m], P2 [hp], P2 [kW], NPSH [ft]/[m], and Eta [%] against Q [m³/h], Q [l/s], Q [US.GPM], Q [IM.GPM])*\n\n## Performance table\n\n| Model | Driving motor (kW) | Driving motor (hp) | Q ($m^3$/h) | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| CHLF(T)20-10 | 1.1 | 1.5 | H (m) | 13.5 | 13 | 12.5 | 12 | 11 | 10 | 9 | 8 | 7 | 6 |\n| CHLF(T)20-20 | 2.2 | 3 | H (m) | 27 | 26.5 | 25.5 | 25 | 23.5 | 22 | 20.5 | 18.5 | 17 | 14.5 |\n| CHLF(T)20-30 | 4 | 5.5 | H (m) | 39.5 | 39 | 38 | 37.5 | 35.5 | 34 | 31.5 | 29 | 26 | 23 |\n| CHLF(T)20-40 | 4.4 | 6 | H (m) | 53 | 52 | 51 | 50 | 48.5 | 46.5 | 43 | 40 | 36 | 32.5 |\n\n## Installation sketch\n\n*(Diagrams showing pump dimensions A, B, D, E, H, J, K, L1, L2, L3, M, N, G2, G1/4, 4-φd)*\n\n## Size and weight\n\n| Motor | Model | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Size (mm) | Weight (kg) |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| Motor | Model | L1 | L2 | L3 | H | D | E | N | A | M | B | J | d | K | Weight (kg) |\n| Three-phase / single-phase | CHLF(T)20-10 | 423 | 151 | 126 | 230/265 | 170 | 227 | 117 | 130 | 108 | 160 | 138 | 9 | /100 | 17.5 |\n| Three-phase / single-phase | CHLF(T)20-20 | 455 | 151 | 126 | 240/270 | 180 | 228 | 118 | 130 | 108 | 160 | 138 | 9 | /100 | 27 |\n| Three-phase / single-phase | CHLF(T)20-30 | 576 | 294 | 171 | 270/ | 220 | 230 | 120 | 230 | 190 | 170 | 140 | 12 | | 41 |\n| Three-phase / single-phase | CHLF(T)20-40 | 621 | 340 | 216 | 270/ | 220 | 230 | 120 | 230 | 190 | 170 | 140 | 12 | | 44 |",
+    "performance_rows": [
+      {
+        "model": "CHLF(T)20-10",
+        "kw": 1.1,
+        "hp": 1.5,
+        "q_h_points": {
+          "10": 13.5,
+          "12": 13,
+          "14": 12.5,
+          "16": 12,
+          "18": 11,
+          "20": 10,
+          "22": 9,
+          "24": 8,
+          "26": 7,
+          "28": 6
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 17.5
+      },
+      {
+        "model": "CHLF(T)20-20",
+        "kw": 2.2,
+        "hp": 3.0,
+        "q_h_points": {
+          "10": 27,
+          "12": 26.5,
+          "14": 25.5,
+          "16": 25,
+          "18": 23.5,
+          "20": 22,
+          "22": 20.5,
+          "24": 18.5,
+          "26": 17,
+          "28": 14.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 27.0
+      },
+      {
+        "model": "CHLF(T)20-30",
+        "kw": 4.0,
+        "hp": 5.5,
+        "q_h_points": {
+          "10": 39.5,
+          "12": 39,
+          "14": 38,
+          "16": 37.5,
+          "18": 35.5,
+          "20": 34,
+          "22": 31.5,
+          "24": 29,
+          "26": 26,
+          "28": 23
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 41.0
+      },
+      {
+        "model": "CHLF(T)20-40",
+        "kw": 4.4,
+        "hp": 6.0,
+        "q_h_points": {
+          "10": 53,
+          "12": 52,
+          "14": 51,
+          "16": 50,
+          "18": 48.5,
+          "20": 46.5,
+          "22": 43,
+          "24": 40,
+          "26": 36,
+          "28": 32.5
+        },
+        "inlet": null,
+        "outlet": null,
+        "weight_kg": 44.0
+      }
+    ]
+  }
+]
