@@ -34,10 +34,21 @@ def determine_wetted_material(
     return "SS304"
 
 
+def _infer_membrane_diameter_label(membrane_model: str) -> str:
+    """Infer housing diameter label ('4 inch', '2.5 inch', or '8 inch') from membrane model."""
+    m = (membrane_model or "").lower()
+    if any(tok in m for tok in ("4040", "4021", "4\"", "4 inch", "4-inch")):
+        return "4 inch"
+    if any(tok in m for tok in ("2521", "2540", "2.5\"", "2.5 inch", "2.5-inch")):
+        return "2.5 inch"
+    return "8 inch"
+
+
 def _estimate_media_liters(feed_flow_m3h: float) -> tuple[str, int]:
     """Quick engineering table matching TiWA FRP catalog capacities."""
     table = [
         (0.7, "FRP 735", 15),
+        (1.5, "FRP 1054", 50),
         (2.4, "FRP 1465", 100),
         (3.0, "FRP 1665", 125),
         (4.0, "FRP 1865", 150),
@@ -110,9 +121,12 @@ def evaluate_process_rules(
         modules["coagulant_dosing"] = True
         modules["sand_filter"] = True
         reasons.append(f"Turbidity {turbidity or '>10'} NTU / Air Permukaan -> Coagulant PAC Dosing + Silica Sand Filter diaktifkan.")
-    elif turbidity is not None and float(turbidity) > 1.0:
+    elif turbidity is None or float(turbidity) >= 0.5:
         modules["sand_filter"] = True
-        reasons.append(f"Turbidity {turbidity} NTU (> 1 NTU) -> Silica Sand Filter diaktifkan.")
+        if turbidity is not None and float(turbidity) > 1.0:
+            reasons.append(f"Turbidity {turbidity} NTU (> 1 NTU) -> Silica Sand Filter diaktifkan.")
+        else:
+            reasons.append("Silica Sand Filter diaktifkan sebagai pre-treatment standar RO untuk proteksi partikel tersuspensi.")
     else:
         modules["sand_filter"] = False
 
@@ -153,7 +167,7 @@ def evaluate_process_rules(
     else:
         modules["softener_filter"] = False
 
-    if (hardness is not None and float(hardness) > 50.0) or lsi > 0.0 or raw_tds >= 1000.0:
+    if (hardness is not None and float(hardness) > 30.0) or lsi > -0.5 or raw_tds >= 300.0:
         modules["antiscalant_dosing"] = True
         reasons.append("Hardness/LSI/TDS memerlukan proteksi scaling -> Antiscalant Dosing diaktifkan.")
     else:
@@ -304,13 +318,21 @@ def evaluate_process_rules(
 
 def _select_frp_vessel(db: Session, feed_flow_m3h: float, variant: str = "FILTER") -> MasterItem | None:
     prefix_pref = "FRP-SMS-" if variant == "SOFTENER" else "FRP-SMF-"
+    suffix_pref = "-SMS" if variant == "SOFTENER" else "-SMF"
     frp_items = (
         db.query(MasterItem)
         .filter(MasterItem.category_code == "11_FRP_MEDIA", MasterItem.standard_name.ilike("FRP %"))
         .all()
     )
-    preferred = [i for i in frp_items if i.sku_code.startswith(prefix_pref)]
+    preferred = [
+        i for i in frp_items
+        if i.sku_code.startswith(prefix_pref) or i.sku_code.endswith(suffix_pref)
+    ]
     pool = preferred if preferred else frp_items
+    if 0.6 <= feed_flow_m3h <= 1.5:
+        frp_1054 = next((i for i in pool if "1054" in (i.standard_name or "")), None)
+        if frp_1054:
+            return frp_1054
     candidates: list[tuple[float, MasterItem]] = []
     for item in pool:
         specs = item.specs_json or {}
@@ -460,8 +482,21 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     # 2. PIPA PVC
     add_row("RO_MAIN", "02_PIPA_PVC", "pvc", f"Paket Pipa, Fitting & Valve PVC AW Pre-Treatment (Flow {feed_flow:.1f} m3/h)", 1, "lot", round(14000000 * scale_factor, -4))
 
-    # 3. PERMEATE SS316
-    add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", "Paket Pipa, Watermur, Tee, Valve & Bubut Jalur Permeate SS316", 1, "lot", round(45000000 * scale_factor, -4))
+    # 3. PERMEATE PIPING (PPR default for low-TDS compact RO unless SS316 required/requested)
+    notes_lower = str(field.get("notes") or "").lower()
+    perm_pref = str(field.get("permeate_material") or "").upper()
+    use_ss316_permeate = (
+        wetted_mat in ("SS316", "Duplex 2205")
+        or perm_pref == "SS316"
+        or bool(field.get("require_ss316_permeate"))
+        or "ss316" in notes_lower
+        or "ss 316" in notes_lower
+        or (project.capacity_m3_day >= 50.0 and perm_pref != "PPR")
+    )
+    if use_ss316_permeate:
+        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", "Paket Pipa, Watermur, Tee, Valve & Bubut Jalur Permeate SS316", 1, "lot", round(45000000 * scale_factor, -4))
+    else:
+        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", "Paket Pipa, Fitting & Valve PPR PN16 Jalur Permeate", 1, "lot", round(8000000 * scale_factor, -4), specs_note="Standar PPR (klien tidak request SS316)")
 
     # 5. MATERIAL PPR HPP
     add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Paket Pipa High-Pressure ({'Super Duplex / SS316 Sch80' if wetted_mat == 'Duplex 2205' else 'PPR PN20 / SS316'}) & Check Valve", 1, "lot", round((28000000 if wetted_mat == "Duplex 2205" else 16000000) * scale_factor, -4))
@@ -488,21 +523,51 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
             add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", "Housing Cartridge Big Blue 20\" + Spun PP 5u & 1u", 2, "set", 1350000.0)
 
     # 9. MEMBRANE & HOUSING + SUB-ASSEMBLY EXPANSION
-    mem_item = db.query(MasterItem).filter(MasterItem.standard_name.ilike(f"%{membrane_model.split()[0]}%")).first()
-    mem_cost = mem_item.unit_cost if mem_item and mem_item.unit_cost > 0 else (8600000.0 if "400" in membrane_model else 3500000.0)
-    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", f"Membrane {proj.get('membrane_brand', 'DuPont FilmTec')} {membrane_model}", membrane_qty, "pcs", mem_cost, shipping_cost=50000.0, master_item=mem_item)
-
-    hsg_item = (
+    dia_label = _infer_membrane_diameter_label(membrane_model)
+    size_token = "4040" if "4040" in membrane_model else ("4021" if "4021" in membrane_model else ("2521" if "2521" in membrane_model else ("2540" if "2540" in membrane_model else membrane_model.split()[0])))
+    mem_q = (
         db.query(MasterItem)
         .filter(
             MasterItem.category_code == "09_MEMBRANE_HOUSING",
+            MasterItem.standard_name.ilike("%Membrane%"),
+            ~MasterItem.standard_name.ilike("%Housing%"),
+            ~MasterItem.standard_name.ilike("%Spare Part%"),
+        )
+    )
+    mem_item = mem_q.filter(MasterItem.standard_name.ilike(f"%{membrane_model}%")).first()
+    if not mem_item:
+        mem_item = mem_q.filter(MasterItem.standard_name.ilike(f"%{size_token}%")).first()
+    mem_cost = mem_item.unit_cost if mem_item and mem_item.unit_cost > 0 else (3500000.0 if dia_label == "4 inch" else (2500000.0 if dia_label == "2.5 inch" else 8600000.0))
+    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", f"Membrane {proj.get('membrane_brand', 'DuPont FilmTec')} {membrane_model}", membrane_qty, "pcs", mem_cost, shipping_cost=50000.0, master_item=mem_item)
+
+    hsg_base = (
+        db.query(MasterItem)
+        .filter(
+            MasterItem.category_code == "09_MEMBRANE_HOUSING",
+            MasterItem.standard_name.ilike(f"%{dia_label}%"),
+            ~MasterItem.standard_name.ilike("%Spare Part%"),
+        )
+    )
+    hsg_item = (
+        hsg_base.filter(
             MasterItem.standard_name.ilike(f"%{els_per_pv} Element%"),
             MasterItem.standard_name.ilike(f"%{pressure_psi} Psi%"),
-        )
-        .first()
+        ).first()
+        or hsg_base.filter(MasterItem.standard_name.ilike(f"%{els_per_pv} Element%")).first()
+        or hsg_base.first()
     )
-    hsg_cost = hsg_item.unit_cost if hsg_item else (12500000.0 if pressure_psi >= 1000 else (6000000.0 if els_per_pv <= 2 else 9500000.0))
-    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", hsg_item.standard_name if hsg_item else f"Housing Membrane FRP 8\" {els_per_pv} Element ({pressure_psi} Psi)", pv_qty, "unit", hsg_cost, shipping_cost=200000.0, master_item=hsg_item)
+    if hsg_item:
+        hsg_cost = hsg_item.unit_cost
+        hsg_name = hsg_item.standard_name
+    else:
+        if dia_label == "4 inch":
+            hsg_cost = 4550000.0 if pressure_psi >= 1000 else (775000.0 if els_per_pv <= 1 else (1200000.0 if els_per_pv == 2 else 1500000.0))
+        elif dia_label == "2.5 inch":
+            hsg_cost = 3300000.0
+        else:
+            hsg_cost = 12500000.0 if pressure_psi >= 1000 else (6000000.0 if els_per_pv <= 2 else 9500000.0)
+        hsg_name = f"Housing Membrane {dia_label} {els_per_pv} Element ({pressure_psi} Psi)"
+    add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", hsg_name, pv_qty, "unit", hsg_cost, shipping_cost=200000.0, master_item=hsg_item)
     add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", "Packing Peti Kayu & Ongkir Membrane/Housing", 2, "lot", 250000.0, specs_note="Sub-Assembly Logistics")
 
     # 10. POMPA & MOTOR (Feed & HPP separated cleanly)
@@ -525,26 +590,27 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
 
     frp_flt = _select_frp_vessel(db, feed_flow, variant="FILTER")
     media_liters = float((frp_flt.specs_json or {}).get("media_liters") or 200) if frp_flt else 200.0
+    is_small_frp = feed_flow <= 2.4
     if modules.get("sand_filter"):
-        vlv_flt = _find_media_sku("%RUNXIN F77BS%")
+        vlv_flt = _find_media_sku("%F67C%" if is_small_frp else "%RUNXIN F77BS%")
         sand_sku = _find_media_sku("%Silica Sand%")
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 3072'} (Silica Sand Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 7375000.0, shipping_cost=500000.0, master_item=frp_flt)
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else "RUNXIN F77BS / Automatic Filter Valve", 1, "unit", vlv_flt.unit_cost if vlv_flt else 4700000.0, master_item=vlv_flt)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Silica Sand Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else ("Automatic Filter Valve Runxin F67C" if is_small_frp else "RUNXIN F77BS / Automatic Filter Valve"), 1, "unit", vlv_flt.unit_cost if vlv_flt else (1369370.0 if is_small_frp else 4700000.0), master_item=vlv_flt)
         sand_bags = max(2, math.ceil(media_liters / 40.0))
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", sand_sku.standard_name if sand_sku else "Silica Sand @40kg/bag KDK", sand_bags, "bag", sand_sku.unit_cost if sand_sku else 150000.0, master_item=sand_sku)
     if modules.get("manganese_filter"):
-        vlv_flt = _find_media_sku("%RUNXIN F77BS%")
+        vlv_flt = _find_media_sku("%F67C%" if is_small_frp else "%RUNXIN F77BS%")
         mn_sku = _find_media_sku("%Manganese Greensand%")
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 3072'} (Manganese / Ferrolite Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 7375000.0, shipping_cost=500000.0, master_item=frp_flt)
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else "RUNXIN F77BS / Automatic Filter Valve", 1, "unit", vlv_flt.unit_cost if vlv_flt else 4700000.0, master_item=vlv_flt)
-        mn_bags = max(2, math.ceil(media_liters / 25.0))
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Manganese / Ferrolite Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else ("Automatic Filter Valve Runxin F67C" if is_small_frp else "RUNXIN F77BS / Automatic Filter Valve"), 1, "unit", vlv_flt.unit_cost if vlv_flt else (1369370.0 if is_small_frp else 4700000.0), master_item=vlv_flt)
+        mn_bags = max(1 if is_small_frp else 2, math.ceil(media_liters / 25.0))
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", mn_sku.standard_name if mn_sku else "Manganese Greensand / Ferrolite @25kg/bag", mn_bags, "bag", mn_sku.unit_cost if mn_sku else 475000.0, master_item=mn_sku)
     if modules.get("carbon_filter", True):
-        vlv_carb = _find_media_sku("%F77B1%")
+        vlv_carb = _find_media_sku("%F67C%" if is_small_frp else "%F77B1%")
         carb_sku = _find_media_sku("%Haycarb%")
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 3072'} (Activated Carbon Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 7375000.0, shipping_cost=500000.0, master_item=frp_flt)
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_carb.standard_name if vlv_carb else "RUNXIN Automatic Carbon Filter Valve (F77B1)", 1, "unit", vlv_carb.unit_cost if vlv_carb else 10200000.0, master_item=vlv_carb)
-        carbon_bags = max(3, math.ceil(media_liters / 50.0))
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Activated Carbon Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_carb.standard_name if vlv_carb else ("Automatic Carbon Filter Valve Runxin F67C" if is_small_frp else "RUNXIN Automatic Carbon Filter Valve (F77B1)"), 1, "unit", vlv_carb.unit_cost if vlv_carb else (1369370.0 if is_small_frp else 10200000.0), master_item=vlv_carb)
+        carbon_bags = max(1 if media_liters <= 60 else 3, math.ceil(media_liters / 50.0))
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", carb_sku.standard_name if carb_sku else "Activated carbon filter Haycarb @25kg / bag", carbon_bags, "bag", carb_sku.unit_cost if carb_sku else 980000.0, master_item=carb_sku)
     if modules.get("softener_filter"):
         frp_sft = _select_frp_vessel(db, feed_flow, variant="SOFTENER")
@@ -552,7 +618,7 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         vlv_sft = _find_media_sku("%Softener Valve%")
         resin_sku = _find_media_sku("%Resin Kation Softener%")
         brine_sku = _find_media_sku("%Brine Tank%")
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_sft.standard_name if frp_sft else 'FRP 3072 S.M Softener'} (Water Softener Unit)", 1, "unit", frp_sft.unit_cost if frp_sft else 7475000.0, shipping_cost=500000.0, master_item=frp_sft)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_sft.standard_name if frp_sft else 'FRP 3072 S.M Softener'} (Water Softener Unit)", 1, "unit", frp_sft.unit_cost if frp_sft else 7475000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_sft)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_sft.standard_name if vlv_sft else "RUNXIN Automatic Softener Valve (F63P3 / F79B)", 1, "unit", vlv_sft.unit_cost if vlv_sft else 5200000.0, master_item=vlv_sft)
         resin_bags = max(2, math.ceil(sft_liters / 25.0))
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", resin_sku.standard_name if resin_sku else "Resin Kation Softener (Purolite C100E / Lewatit) @25L/bag", resin_bags, "bag", resin_sku.unit_cost if resin_sku else 1150000.0, master_item=resin_sku)
@@ -566,15 +632,21 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     if modules.get("sbs_dechlorination"):
         add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump SBS Dechlorination (Sodium Bisulfite) + Tangki 250L", 1, "set", 13500000.0, power_kw=0.02)
     if modules.get("antiscalant_dosing"):
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Prominent/LMI + Tangki 250L & Antiscalant", 1, "set", 14000000.0, power_kw=0.02)
+        antiscalant_cost = 5200000.0 if project.capacity_m3_day <= 20.0 else 14000000.0
+        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Prominent + Tangki Chemical & Antiscalant", 1, "set", antiscalant_cost, power_kw=0.02)
     if modules.get("chlorine_dosing_pre"):
         add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Pre-Chlorine Dosing Pump Prominent + Tangki 250L", 1, "set", 14000000.0, power_kw=0.02)
 
     # 13. CIP SYSTEM
     if modules.get("cip_system"):
         add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", "CIP Tank 250 L (Profil PE)", 1, "pcs", 850000.0)
-        cip_cost = round(13975000.0 * (1.35 if wetted_mat in ("SS316", "Duplex 2205") else 1.0), 2)
-        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CHLF 12-50 Cap. 10 m3/h ({wetted_mat})", 1, "unit", cip_cost)
+        mat_mult = 1.35 if wetted_mat in ("SS316", "Duplex 2205") else 1.0
+        if dia_label in ("4 inch", "2.5 inch") or feed_flow <= 2.5:
+            cip_cost = round(7102000.0 * mat_mult, 2)
+            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CNP CHLF 4-30 Cap. 4 m3/h ({wetted_mat})", 1, "unit", cip_cost, power_kw=0.55)
+        else:
+            cip_cost = round(13975000.0 * mat_mult, 2)
+            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CHLF 12-50 Cap. 10 m3/h ({wetted_mat})", 1, "unit", cip_cost, power_kw=2.4)
         add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", "Material Instalasi CIP - PVC", 1, "lot", 2000000.0)
 
     # 15. INSTRUMENT & VALVE (Explicit PRV Safety Valve + TDS Monitor)

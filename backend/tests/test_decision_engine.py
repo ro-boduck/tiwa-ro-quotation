@@ -10,7 +10,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import RAW_DATA_DIR, load_settings
-from app.services.decision_engine import determine_wetted_material, evaluate_process_rules
+from app.database import SessionLocal, init_db
+from app.models import Project
+from app.services.catalog_seeder import seed_all_tiwa_data
+from app.services.decision_engine import (
+    determine_wetted_material,
+    evaluate_process_rules,
+    generate_recommended_bom,
+)
 from app.services.extractor_llm import call_llm_json, parse_projection_file
 
 
@@ -121,3 +128,59 @@ def test_gemini_3_5_flash_lite_and_decision_1_live() -> None:
     )
     assert isinstance(res, dict)
     assert res.get("ok") is True
+
+
+def test_parewa_4040_bom_uses_4inch_housing_ppr_permeate_frp1054_dosing_and_cip250l() -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        seed_all_tiwa_data(db)
+        p = Project(
+            proposal_no="TEST-PAREWA-4040",
+            client_name="PT Parewa Test",
+            attn_name="Engineering",
+            project_date="2026",
+            system_type="BWRO",
+            capacity_m3_day=6.0,
+            raw_tds_ppm=447.0,
+            lab_params_json={"tds_ppm": 447.0, "turbidity_ntu": 0.8, "hardness_ppm": 45.0},
+            projection_params_json={
+                "feed_flow_m3h": 1.0,
+                "product_flow_m3h": 0.25,
+                "recovery_pct": 25.0,
+                "feed_pressure_bar": 7.4,
+                "feed_tds_ppm": 447.0,
+                "membrane_model": "BW30-4040",
+                "membrane_qty": 2,
+                "pv_qty": 1,
+                "elements_per_pv": 2,
+                "lsi": 0.0,
+            },
+            field_notes_json={"power_supply": "1ph_220v", "is_coastal_corrosive": False},
+        )
+        db.add(p)
+        db.flush()
+
+        rows = generate_recommended_bom(db, p)
+        by_cat: dict[str, list[str]] = {}
+        for r in rows:
+            by_cat.setdefault(r.category_code, []).append(r.item_name)
+
+        # 1. Housing must be 4 inch (never 8 inch for 4040!)
+        hsg_names = [n for n in by_cat["09_MEMBRANE_HOUSING"] if "Housing Membrane" in n]
+        assert hsg_names and all("4 inch" in n and "8 inch" not in n for n in hsg_names)
+
+        # 2. Permeate must use PPR (not SS316) when SS316 is not requested/required
+        perm_names = by_cat["03_PERMEATE_SS316"]
+        assert perm_names and all("PPR" in n and "SS316" not in n for n in perm_names)
+
+        # 3. FRP 1054 Sand + Carbon, Antiscalant Dosing, and CIP 250L must all be active
+        assert any("1054" in n for n in by_cat["11_FRP_MEDIA"])
+        assert any("Silica Sand" in n for n in by_cat["11_FRP_MEDIA"])
+        assert any("Haycarb" in n for n in by_cat["11_FRP_MEDIA"])
+        assert any("Antiscalant" in n for n in by_cat["12_CHEMICAL_DOSING"])
+        assert any("CIP Tank 250 L" in n for n in by_cat["13_CIP_SYSTEM"])
+        assert any("CHLF 4-30" in n for n in by_cat["13_CIP_SYSTEM"])
+    finally:
+        db.rollback()
+        db.close()
