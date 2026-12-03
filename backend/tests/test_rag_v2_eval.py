@@ -279,7 +279,9 @@ def test_resilience_pplx_decider_429_and_timeout_deterministic_fallback(
         assert "chlorine" in joined_sources or "smbs" in joined_sources
 
         # Verify project anomaly context reached synthesis prompt without client PII
-        synth_prompt = calls[1]["json"]["messages"][0]["content"]
+        synth_msgs = calls[1]["json"]["messages"]
+        assert synth_msgs[0]["role"] == "system"
+        synth_prompt = synth_msgs[-1]["content"]
         assert "Klorin bebas=0.4 ppm" in synth_prompt
         assert "Hardness tinggi=220 ppm" in synth_prompt
         for pii in ("PT Rahasia Eval Nusantara", "Ibu Rahasia", "secret@eval.co.id", "TIWA-EVAL-99"):

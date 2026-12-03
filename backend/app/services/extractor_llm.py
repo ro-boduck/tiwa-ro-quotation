@@ -12,6 +12,7 @@ import openpyxl
 import pymupdf
 
 from app.config import load_settings
+from app.constants import TIWA_ENGINEERING_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +266,7 @@ async def call_openrouter_json(
     reasoning_effort: str | None = "high",
     max_tokens: int = 8192,
     timeout_seconds: float = OPENROUTER_REASONING_TIMEOUT_SECONDS,
+    system_prompt: str | None = TIWA_ENGINEERING_SYSTEM_PROMPT,
 ) -> dict[str, Any] | None:
     """Invoke OpenRouter Chat Completions with DeepSeek reasoning config and strict JSON output."""
     clean_key = (api_key or "").strip()
@@ -272,9 +274,14 @@ async def call_openrouter_json(
     if not clean_key:
         return None
 
+    messages: list[dict[str, str]] = []
+    if system_prompt and system_prompt.strip():
+        messages.append({"role": "system", "content": system_prompt.strip()})
+    messages.append({"role": "user", "content": prompt})
+
     payload = {
         "model": clean_model,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": messages,
         "response_format": {"type": "json_object"},
         "reasoning": build_openrouter_reasoning_config(reasoning_effort),
         "max_tokens": max_tokens,
@@ -313,6 +320,7 @@ async def _call_gemini_json(
     model: str,
     file_bytes: bytes | None = None,
     mime_type: str | None = None,
+    system_prompt: str | None = TIWA_ENGINEERING_SYSTEM_PROMPT,
 ) -> dict[str, Any] | None:
     if not api_key:
         return None
@@ -324,13 +332,16 @@ async def _call_gemini_json(
         contents: list[Any] = [prompt]
         if file_bytes and mime_type:
             contents.append(types.Part.from_bytes(data=file_bytes, mime_type=mime_type))
+        cfg_kwargs: dict[str, Any] = {
+            "response_mime_type": "application/json",
+            "temperature": 0.1,
+        }
+        if system_prompt and system_prompt.strip():
+            cfg_kwargs["system_instruction"] = system_prompt.strip()
         response = client.models.generate_content(
             model=model,
             contents=contents,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.1,
-            ),
+            config=types.GenerateContentConfig(**cfg_kwargs),
         )
         return parse_llm_json_content(response.text or "{}")
     except Exception:
@@ -344,6 +355,7 @@ async def _call_openai_json(
     model: str,
     file_bytes: bytes | None = None,
     mime_type: str | None = None,
+    system_prompt: str | None = TIWA_ENGINEERING_SYSTEM_PROMPT,
 ) -> dict[str, Any] | None:
     if not api_key:
         return None
@@ -354,6 +366,10 @@ async def _call_openai_json(
             content_parts.append(
                 {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}}
             )
+        messages: list[dict[str, Any]] = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": content_parts})
         async with httpx.AsyncClient(timeout=45.0) as client:
             res = await client.post(
                 "https://api.openai.com/v1/chat/completions",
@@ -362,7 +378,7 @@ async def _call_openai_json(
                     "model": model,
                     "response_format": {"type": "json_object"},
                     "temperature": 0.1,
-                    "messages": [{"role": "user", "content": content_parts}],
+                    "messages": messages,
                 },
             )
             res.raise_for_status()
@@ -378,6 +394,7 @@ async def call_llm_json(
     mime_type: str | None = None,
     *,
     reasoning_effort: str | None = None,
+    system_prompt: str | None = TIWA_ENGINEERING_SYSTEM_PROMPT,
 ) -> dict[str, Any] | None:
     """Invoke configured LLM (OpenRouter DeepSeek High Thinking, Gemini, or OpenAI) with strict JSON output."""
     settings = load_settings()
@@ -391,6 +408,7 @@ async def call_llm_json(
                 model=settings.gemini_model,
                 file_bytes=file_bytes,
                 mime_type=mime_type,
+                system_prompt=system_prompt,
             )
             if res:
                 return res
@@ -401,6 +419,7 @@ async def call_llm_json(
                 model=settings.openai_model,
                 file_bytes=file_bytes,
                 mime_type=mime_type,
+                system_prompt=system_prompt,
             )
         return None
 
@@ -419,6 +438,7 @@ async def call_llm_json(
             model=quotation_model,
             api_key=openrouter_key,
             reasoning_effort=effort,
+            system_prompt=system_prompt,
         )
         if res:
             return res
@@ -428,6 +448,7 @@ async def call_llm_json(
             prompt,
             api_key=settings.gemini_api_key,
             model=settings.gemini_model,
+            system_prompt=system_prompt,
         )
         if res:
             return res
@@ -437,6 +458,7 @@ async def call_llm_json(
             prompt,
             api_key=settings.openai_api_key,
             model=settings.openai_model,
+            system_prompt=system_prompt,
         )
         if res:
             return res
@@ -448,6 +470,7 @@ async def call_llm_json(
             model=quotation_model,
             api_key=openrouter_key,
             reasoning_effort=effort,
+            system_prompt=system_prompt,
         )
         if res:
             return res
@@ -456,6 +479,7 @@ async def call_llm_json(
             prompt,
             api_key=settings.gemini_api_key,
             model=settings.gemini_model,
+            system_prompt=system_prompt,
         )
         if res:
             return res
@@ -464,6 +488,7 @@ async def call_llm_json(
             prompt,
             api_key=settings.openai_api_key,
             model=settings.openai_model,
+            system_prompt=system_prompt,
         )
     return None
 

@@ -275,3 +275,8 @@ def test_quotation_uses_deepseek_high_thinking(monkeypatch) -> None:
     assert captured[0]["json"]["model"] == "deepseek/deepseek-v4.1-flash"
     assert captured[0]["json"]["reasoning"] == {"effort": "high", "exclude": True}
     assert captured[0]["json"]["max_tokens"] == 8192
+    msgs = captured[0]["json"]["messages"]
+    assert msgs[0]["role"] == "system"
+    assert "ANTI-HALUSINASI DATA" in msgs[0]["content"]
+    assert "WAJIB Housing 4 inch" in msgs[0]["content"]
+    assert msgs[1]["role"] == "user"

@@ -388,7 +388,9 @@ def test_answer_rag_question_deepseek_synthesis_guardrail_and_pii_exclusion(
 
         # Verify zero client PII leaked into either decider state or synthesis prompt
         decider_state = decider_call["json"]["state"]
-        synth_prompt = synth_call["json"]["messages"][0]["content"]
+        synth_msgs = synth_call["json"]["messages"]
+        assert synth_msgs[0]["role"] == "system"
+        synth_prompt = synth_msgs[-1]["content"]
         for pii in ("PT Klien Rahasia Banget", "Bpk Rahasia", "rahasia@client.id", "TIWA-SECRET-01"):
             assert pii not in decider_state
             assert pii not in synth_prompt
