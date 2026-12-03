@@ -38,17 +38,28 @@ def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
         tmp_xlsx = Path("data/exports/test_verify_hpp.xlsx")
         tmp_xlsx.write_bytes(r_xlsx.content)
         wb = openpyxl.load_workbook(tmp_xlsx, data_only=False)
+        assert "Ringkasan & HPP" in wb.sheetnames
         assert "Rekap RO Utama" in wb.sheetnames
         assert "Distribusi" in wb.sheetnames
-        # Ensure live Excel formulas exist
+        assert "INPUT_KLIEN" in wb.defined_names
+        assert "OUTPUT_TOTAL_RO" in wb.defined_names
+        # Ensure live Excel formulas exist across template sheets
         ws = wb["Rekap RO Utama"]
         formulas = [
             ws.cell(r, c).value
             for r in range(1, ws.max_row + 1)
-            for c in (3, 5, 6)
+            for c in (1, 6, 7)
             if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith("=")
         ]
-        assert len(formulas) > 20
+        assert len(formulas) > 100
+        ws_sum = wb["Ringkasan & HPP"]
+        sum_formulas = [
+            ws_sum.cell(r, c).value
+            for r in range(1, ws_sum.max_row + 1)
+            for c in (3, 4)
+            if isinstance(ws_sum.cell(r, c).value, str) and ws_sum.cell(r, c).value.startswith("=")
+        ]
+        assert len(sum_formulas) >= 30
 
         r_docx = client.get(f"/api/projects/{pid}/export/proposal.docx", headers=headers)
         assert r_docx.status_code == 200

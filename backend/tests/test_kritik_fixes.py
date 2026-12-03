@@ -63,13 +63,30 @@ def test_finns_double_count_fixed_and_excel_formula_clean(client):
 
         out_xlsx = generate_hpp_excel(finns)
         wb = openpyxl.load_workbook(out_xlsx, data_only=False)
-        ws = wb["Rekap RO Utama"]
-        formulas = [str(ws.cell(r, 3).value) for r in range(1, ws.max_row + 1) if str(ws.cell(r, 3).value or "").startswith("=")]
-        assert any("*1.8)+" in f for f in formulas)
-        # Ensure we do not add BOTH total labor AND workshop labor in PH material * 1.8 row
-        ph_formulas = [f for f in formulas if "*1.8)+" in f]
-        for f in ph_formulas:
-            assert f.count("+") == 1, f"Double-counted formula still exists: {f}"
+        assert "Ringkasan & HPP" in wb.sheetnames
+        assert "Rekap RO Utama" in wb.sheetnames
+        ws_sum = wb["Ringkasan & HPP"]
+        assert ws_sum["C5"].value == finns.client_name
+        assert ws_sum["C6"].value == finns.proposal_no
+        assert ws_sum["C7"].value == 1.8
+        # Ensure we do not double-count workshop labor in PH Material * Markup + Workshop row
+        assert ws_sum["C15"].value == "=(C11*$C$7)+C12"
+        assert ws_sum["C16"].value == "=C13"
+        ws_ro = wb["Rekap RO Utama"]
+        assert ws_ro["D5"].value is not None
+        assert str(ws_ro["G5"].value).startswith("=IF(")
+        ro_active_count = sum(1 for i in finns.bom_items if i.section_type == "RO_MAIN" and i.is_active)
+        assert ro_active_count > 100
+        expected_last_row = 4 + ro_active_count
+        assert ws_ro[f"D{expected_last_row}"].value is not None
+        assert str(ws_ro[f"G{expected_last_row}"].value) == f'=IF(OR(E{expected_last_row}="",F{expected_last_row}=""),"",E{expected_last_row}*F{expected_last_row})'
+        assert ws_ro[f"G{expected_last_row + 1}"].value == f"=SUM(G5:G{expected_last_row})"
+        assert f"${expected_last_row}" in str(ws_sum["C11"].value)
+        assert f"${expected_last_row}" in str(wb.defined_names["INPUT_BOM_AREA"].attr_text)
+        cost_types = {ws_ro.cell(r, 3).value for r in range(5, expected_last_row + 1)}
+        assert "Material" in cost_types
+        assert "Tenaga Kerja - Workshop" in cost_types
+        assert "Tenaga Kerja - Lapangan" in cost_types
     finally:
         db.close()
 

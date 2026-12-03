@@ -1,198 +1,236 @@
 from __future__ import annotations
 
+from copy import copy
 from pathlib import Path
 
 import openpyxl
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+from openpyxl.styles import Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
 
-from app.config import EXPORTS_DIR
-from app.constants import CATEGORY_BLOCKS, CATEGORY_ORDER_MAP
+from app.config import BASE_DIR, EXPORTS_DIR
+from app.constants import CATEGORY_ORDER_MAP
 from app.models import Project, ProjectBomItem
 from app.services.calculator import is_field_labor_item, is_workshop_labor_item
 
 
-def _write_bom_sheet(ws, project: Project, items: list[ProjectBomItem], sheet_label: str) -> dict[str, int]:
-    """Write one BoM sheet in exact TiWA Rekap Harga Material layout with live Excel formulas."""
-    thin = Side(border_style="thin", color="CBD5E1")
-    border_cell = Border(left=thin, right=thin, top=thin, bottom=thin)
-    fill_header = PatternFill("solid", fgColor="1E3A8A")
-    fill_cat = PatternFill("solid", fgColor="FEF08A")
-    fill_sub = PatternFill("solid", fgColor="E2E8F0")
-    fill_total = PatternFill("solid", fgColor="DBEAFE")
-    fill_summary = PatternFill("solid", fgColor="FEF9C3")
+HPP_TEMPLATE_PATH = BASE_DIR / "assets" / "templates" / "Template_HPP_BoM_BWRO_Kosong.xlsx"
 
-    font_header = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    font_cat = Font(name="Calibri", size=11, bold=True, color="0F172A")
-    font_bold = Font(name="Calibri", size=11, bold=True, color="0F172A")
-    font_norm = Font(name="Calibri", size=10, color="0F172A")
-    font_link = Font(name="Calibri", size=9, color="0369A1", underline="single")
+_BASE_CATEGORY_TO_BLOCK: dict[str, str] = {
+    "01_SKID": "SKID & Frame Support",
+    "02_PIPA_PVC": "Pipa & Fitting PVC (Low Pressure)",
+    "03_PERMEATE_SS316": "Jalur Permeate (PPR PN16)",
+    "04_INSTALASI_DISTRIBUSI": "Pipa High-Pressure (PPR/SS316)",
+    "05_MATERIAL_PPR_HPP": "Pipa High-Pressure (PPR/SS316)",
+    "06_PRODUCT_TANK": "FRP Tank, Auto Valve & Media",
+    "07_KABEL_PANEL": "Panel Kontrol PLC & VFD",
+    "08_HOUSING_CARTRIDGE": "Housing & Cartridge Filter",
+    "09_MEMBRANE_HOUSING": "Membrane & Housing RO",
+    "10_POMPA_MOTOR": "Pompa & Motor (Feed & HPP)",
+    "11_FRP_MEDIA": "FRP Tank, Auto Valve & Media",
+    "12_CHEMICAL_DOSING": "Chemical Dosing System",
+    "13_CIP_SYSTEM": "CIP System (Cleaning-In-Place)",
+    "14_UV_STERILIZER": "Instrument, Valve & Gauge",
+    "15_INSTRUMENT_VALVE": "Instrument, Valve & Gauge",
+    "16_CAT_OZONE_LAIN_LABOR": "Cat Jotun & Transportasi",
+}
 
-    ws.cell(1, 1, f"REKAP HPP & BOM {sheet_label} : {project.client_name} ({project.proposal_no})").font = Font(
-        name="Calibri", size=13, bold=True, color="1E3A8A"
+
+def _resolve_block_name(item: ProjectBomItem, permeate_label: str) -> str:
+    if item.category_code == "03_PERMEATE_SS316":
+        return permeate_label
+    if item.category_code == "16_CAT_OZONE_LAIN_LABOR":
+        if is_workshop_labor_item(item) or is_field_labor_item(item):
+            return "Tenaga Kerja (Workshop & Lapangan)"
+        return "Cat Jotun & Transportasi"
+    return _BASE_CATEGORY_TO_BLOCK.get(item.category_code, "Cat Jotun & Transportasi")
+
+
+def _resolve_cost_type(item: ProjectBomItem) -> str:
+    if is_workshop_labor_item(item):
+        return "Tenaga Kerja - Workshop"
+    if is_field_labor_item(item):
+        return "Tenaga Kerja - Lapangan"
+    return "Material"
+
+
+def _populate_bom_sheet(
+    ws,
+    items: list[ProjectBomItem],
+    *,
+    permeate_label: str,
+) -> int:
+    """Populate a template BoM sheet, dynamically extending past row 104 when items > 100.
+
+    Returns the final populated template range end row (>= 104).
+    """
+    sorted_items = sorted(
+        (i for i in items if i.is_active),
+        key=lambda x: (CATEGORY_ORDER_MAP.get(x.category_code, 99), x.sort_order),
     )
-    headers = ["No.", "NAMA BARANG", "HARGA/PCS", "QTY", "TOTAL", "SUBTOTAL BLOK", "KETERANGAN / SUMBER"]
-    for col_idx, h in enumerate(headers, 1):
-        c = ws.cell(2, col_idx, h)
-        c.font = font_header
-        c.fill = fill_header
-        c.alignment = Alignment(horizontal="center" if col_idx != 2 else "left", vertical="center")
-        c.border = border_cell
-    ws.row_dimensions[2].height = 24
+    font_link = Font(name="Calibri", size=10, color="0369A1", underline="single")
 
-    items_by_cat: dict[str, list[ProjectBomItem]] = {}
-    for it in sorted(items, key=lambda x: (CATEGORY_ORDER_MAP.get(x.category_code, 99), x.sort_order)):
-        if it.is_active:
-            items_by_cat.setdefault(it.category_code, []).append(it)
+    total_count = len(sorted_items)
+    last_row = 104
+    if total_count > 100:
+        extra = total_count - 100
+        ws.insert_rows(105, amount=extra)
+        last_row = 104 + extra
+        src_height = ws.row_dimensions[104].height
+        for r in range(105, last_row + 1):
+            if src_height is not None:
+                ws.row_dimensions[r].height = src_height
+            for c in range(1, 9):
+                src = ws.cell(104, c)
+                dst = ws.cell(r, c)
+                if src.has_style:
+                    dst.font = copy(src.font)
+                    dst.fill = copy(src.fill)
+                    dst.border = copy(src.border)
+                    dst.alignment = copy(src.alignment)
+                    dst.number_format = src.number_format
+            ws.cell(r, 1, f'=IF(D{r}="","",ROW()-4)')
+            ws.cell(r, 7, f'=IF(OR(E{r}="",F{r}=""),"",E{r}*F{r})')
 
-    row = 3
-    subtotal_cells: list[str] = []
-    labor_subtotal_cell = None
-    workshop_row = None
-    field_row = None
+        total_row = last_row + 1
+        ws.cell(total_row, 6, f"=SUM(F5:F{last_row})")
+        ws.cell(total_row, 7, f"=SUM(G5:G{last_row})")
 
-    for cat in CATEGORY_BLOCKS:
-        cat_items = items_by_cat.get(cat["code"], [])
-        if not cat_items:
-            continue
+        for dv in ws.data_validations.dataValidation:
+            sq = str(dv.sqref)
+            if "104" in sq:
+                dv.sqref = sq.replace("104", str(last_row))
 
-        if cat["code"] == "16_CAT_OZONE_LAIN_LABOR":
-            # Split into material subgroups vs labor subgroup to preserve exact labor formulas
-            mat_sub = [i for i in cat_items if not (is_workshop_labor_item(i) or is_field_labor_item(i))]
-            lab_sub = [i for i in cat_items if (is_workshop_labor_item(i) or is_field_labor_item(i))]
-            groups = []
-            if mat_sub:
-                groups.append(("CAT JOTUN, BIAYA LAIN-LAIN & OZONE", mat_sub, False))
-            if lab_sub:
-                groups.append(("TENAGA KERJA", lab_sub, True))
-        else:
-            groups = [(cat["name"], cat_items, False)]
+    for idx, it in enumerate(sorted_items):
+        row = 5 + idx
+        ws.cell(row, 2, _resolve_block_name(it, permeate_label))
+        ws.cell(row, 3, _resolve_cost_type(it))
+        ws.cell(row, 4, it.item_name)
+        ws.cell(row, 5, float(it.unit_cost) + float(it.shipping_cost))
+        c_qty = ws.cell(row, 6, float(it.qty))
+        c_qty.number_format = "#,##0.##"
 
-        for grp_title, grp_items, is_labor_grp in groups:
-            start_r = row
-            ws.cell(row, 2, grp_title).font = font_cat
-            for c_i in range(1, 8):
-                ws.cell(row, c_i).fill = fill_cat
-                ws.cell(row, c_i).border = border_cell
-            row += 1
+        note = it.source_url or it.specs_note or it.price_status or ""
+        c_note = ws.cell(row, 8, note)
+        if it.source_url and it.source_url.startswith("http"):
+            c_note.hyperlink = it.source_url
+            c_note.font = font_link
 
-            for idx, it in enumerate(grp_items, 1):
-                ws.cell(row, 1, idx).alignment = Alignment(horizontal="center")
-                ws.cell(row, 2, it.item_name)
-                unit_total = float(it.unit_cost) + float(it.shipping_cost)
-                ws.cell(row, 3, unit_total).number_format = "#,##0"
-                ws.cell(row, 4, float(it.qty)).number_format = "#,##0.##"
-                ws.cell(row, 5, f"=C{row}*D{row}").number_format = "#,##0"
-                note = it.source_url or it.specs_note or it.price_status
-                c_note = ws.cell(row, 7, note)
-                if it.source_url and it.source_url.startswith("http"):
-                    c_note.hyperlink = it.source_url
-                    c_note.font = font_link
-                else:
-                    c_note.font = font_norm
+    return last_row
 
-                for c_i in range(1, 8):
-                    cell = ws.cell(row, c_i)
-                    if c_i != 7 or not (it.source_url and it.source_url.startswith("http")):
-                        cell.font = font_norm
-                    cell.border = border_cell
 
-                if is_workshop_labor_item(it):
-                    workshop_row = row
-                elif is_field_labor_item(it):
-                    field_row = row
-                row += 1
+def _append_distribution_summary(ws_summary, project: Project, dist_last_row: int = 104) -> None:
+    """Add Distribution System summary block below row 35 on Ringkasan & HPP when active."""
+    font_sec = Font(name="Calibri", size=11, bold=True, color="1E3A8A")
+    font_bold = Font(name="Calibri", size=10, bold=True, color="0F172A")
+    font_norm = Font(name="Calibri", size=10, color="0F172A")
+    fill_hdr = PatternFill("solid", fgColor="E2E8F0")
+    fill_tot = PatternFill("solid", fgColor="DBEAFE")
+    rp_fmt = '"Rp "#,##0'
 
-            end_r = row - 1
-            ws.cell(row, 2, f"Subtotal {grp_title[:38]}").font = font_bold
-            ws.cell(row, 6, f"=SUM(E{start_r+1}:E{end_r})").number_format = "#,##0"
-            ws.cell(row, 6).font = font_bold
-            for c_i in range(1, 8):
-                ws.cell(row, c_i).fill = fill_sub
-                ws.cell(row, c_i).border = border_cell
-            subtotal_cells.append(f"F{row}")
-            if is_labor_grp:
-                labor_subtotal_cell = f"F{row}"
-            row += 1
+    r0 = 37
+    ws_summary.cell(r0, 1, "III").font = font_sec
+    ws_summary.cell(r0, 2, "RINGKASAN SISTEM DISTRIBUSI (SHEET 'Distribusi')").font = font_sec
+    for c in range(1, 5):
+        ws_summary.cell(r0, c).fill = fill_hdr
 
-    # Grand HPP TOTAL row
-    total_row = row
-    ws.cell(total_row, 1, "TOTAL").font = font_bold
-    sum_expr = "=" + "+".join(subtotal_cells) if subtotal_cells else "=0"
-    ws.cell(total_row, 6, sum_expr).number_format = "#,##0"
-    ws.cell(total_row, 6).font = font_bold
-    for c_i in range(1, 8):
-        ws.cell(total_row, c_i).fill = fill_total
-        ws.cell(total_row, c_i).border = border_cell
+    r_mat = r0 + 1
+    r_ws = r0 + 2
+    r_fld = r0 + 3
+    r_hpp = r0 + 4
+    r_sell = r0 + 5
+    r_grand = r0 + 6
 
-    # Summary Block matching Excel lines 268-275
-    r_mat = total_row + 2
-    r_lab = total_row + 3
-    r_tot_hpp = total_row + 4
-    r_ph_unit = total_row + 6
-    r_ph_inst = total_row + 7
-    r_ph_tot = total_row + 8
+    ws_summary.cell(r_mat, 2, "Modal Material Distribusi").font = font_norm
+    ws_summary.cell(r_mat, 3, f'=SUMIF(Distribusi!$C$5:$C${dist_last_row},"Material",Distribusi!$G$5:$G${dist_last_row})').number_format = rp_fmt
 
-    lab_ref = labor_subtotal_cell or "0"
-    ws_ref = f"E{workshop_row}" if workshop_row else "0"
-    fld_ref = f"E{field_row}" if field_row else "0"
-    m_mat = float(project.markup_material or 1.8)
-    m_lab = float(project.markup_labor or 2.0)
+    ws_summary.cell(r_ws, 2, "Tenaga Kerja Distribusi — Workshop").font = font_norm
+    ws_summary.cell(r_ws, 3, f'=SUMIF(Distribusi!$C$5:$C${dist_last_row},"Tenaga Kerja - Workshop",Distribusi!$G$5:$G${dist_last_row})').number_format = rp_fmt
 
-    ws.cell(r_mat, 1, "Modal harga material saja").font = font_bold
-    ws.cell(r_mat, 3, f"=F{total_row}-{lab_ref}").number_format = "#,##0"
-    ws.cell(r_lab, 1, "Tenaga kerja").font = font_bold
-    ws.cell(r_lab, 3, f"={lab_ref}" if labor_subtotal_cell else 0).number_format = "#,##0"
-    ws.cell(r_tot_hpp, 2, "Total HPP").font = font_bold
-    ws.cell(r_tot_hpp, 3, f"=SUM(C{r_mat}:C{r_lab})").number_format = "#,##0"
+    ws_summary.cell(r_fld, 2, "Tenaga Kerja Distribusi — Lapangan").font = font_norm
+    ws_summary.cell(r_fld, 3, f'=SUMIF(Distribusi!$C$5:$C${dist_last_row},"Tenaga Kerja - Lapangan",Distribusi!$G$5:$G${dist_last_row})').number_format = rp_fmt
+
+    ws_summary.cell(r_hpp, 2, "Total HPP Distribusi").font = font_bold
+    ws_summary.cell(r_hpp, 3, f"=SUM(C{r_mat}:C{r_fld})").number_format = rp_fmt
+    ws_summary.cell(r_hpp, 3).font = font_bold
 
     if project.pricing_mode == "SDD_STANDARD":
-        ws.cell(r_ph_unit, 2, f"Harga Jual Lump-Sum (Mat*{m_mat} + Lab*{m_lab})").font = font_bold
-        ws.cell(r_ph_unit, 3, f"=(C{r_mat}*{m_mat})+(C{r_lab}*{m_lab})").number_format = "#,##0"
-        ws.cell(r_ph_inst, 2, "Instalasi (Included in Lump-Sum)").font = font_norm
-        ws.cell(r_ph_inst, 3, 0).number_format = "#,##0"
+        m_lab = float(project.markup_labor or 2.0)
+        ws_summary.cell(r_sell, 2, f"Total Penawaran Distribusi (Mat*Markup + Lab*{m_lab})").font = font_bold
+        ws_summary.cell(r_sell, 3, f"=(C{r_mat}*$C$7)+((C{r_ws}+C{r_fld})*{m_lab})").number_format = rp_fmt
     else:
-        ws.cell(r_ph_unit, 2, f"PH material * {m_mat}").font = font_bold
-        ws.cell(r_ph_unit, 3, f"=(C{r_mat}*{m_mat})+{ws_ref}").number_format = "#,##0"
-        ws.cell(r_ph_inst, 2, "Tenaga Kerja Lapangan (Installation Cost)").font = font_bold
-        ws.cell(r_ph_inst, 3, f"={fld_ref}" if field_row else 0).number_format = "#,##0"
-        ws.cell(r_ph_inst, 4, "Instalasi lapangan (tanpa double-count workshop)").font = font_norm
+        ws_summary.cell(r_sell, 2, "Total Penawaran Distribusi (Mat*Markup + Workshop + Lapangan)").font = font_bold
+        ws_summary.cell(r_sell, 3, f"=(C{r_mat}*$C$7)+C{r_ws}+C{r_fld}").number_format = rp_fmt
+    ws_summary.cell(r_sell, 3).font = font_bold
 
-    ws.cell(r_ph_tot, 2, f"Total {sheet_label}").font = font_bold
-    ws.cell(r_ph_tot, 3, f"=SUM(C{r_ph_unit}:C{r_ph_inst})").number_format = "#,##0"
-    for rr in (r_mat, r_lab, r_tot_hpp, r_ph_unit, r_ph_inst, r_ph_tot):
-        ws.cell(rr, 3).font = font_bold
-        ws.cell(rr, 3).fill = fill_summary
-        ws.cell(rr, 3).border = border_cell
-
-    # Column widths
-    widths = {1: 8, 2: 64, 3: 18, 4: 10, 5: 18, 6: 18, 7: 44}
-    for c_idx, w in widths.items():
-        ws.column_dimensions[get_column_letter(c_idx)].width = w
-
-    return {"total_sell_row": r_ph_tot}
+    ws_summary.cell(r_grand, 2, "GRAND TOTAL (RO + DISTRIBUSI, Excl. PPN)").font = font_sec
+    ws_summary.cell(r_grand, 3, f"=C17+C{r_sell}").number_format = rp_fmt
+    ws_summary.cell(r_grand, 3).font = font_sec
+    for c in range(1, 5):
+        ws_summary.cell(r_grand, c).fill = fill_tot
 
 
 def generate_hpp_excel(project: Project, out_path: Path | None = None) -> Path:
-    """Export internal HPP & BoM workbook (.xlsx) with live Excel formulas."""
-    wb = openpyxl.Workbook()
-    ws_ro = wb.active
-    ws_ro.title = "Rekap RO Utama"
+    """Export internal HPP & BoM workbook (.xlsx) using the standardized TiWA template."""
+    wb = openpyxl.load_workbook(HPP_TEMPLATE_PATH)
+    ws_summary = wb["Ringkasan & HPP"]
+    ws_ro = wb["Rekap RO Utama"]
+
+    sys_type = (project.system_type or "BWRO").upper()
+    if sys_type != "BWRO":
+        for ws_t in (ws_summary, ws_ro):
+            if isinstance(ws_t["A1"].value, str):
+                ws_t["A1"].value = ws_t["A1"].value.replace("SISTEM BWRO", f"SISTEM {sys_type}")
+
+    # Populate Named Range input cells on 'Ringkasan & HPP'
+    ws_summary["C5"] = project.client_name
+    ws_summary["C6"] = project.proposal_no
+    m_mat = float(project.markup_material or 1.8)
+    m_lab = float(project.markup_labor or 2.0)
+    ws_summary["C7"] = m_mat
 
     ro_items = [i for i in project.bom_items if i.section_type == "RO_MAIN"]
-    ro_meta = _write_bom_sheet(ws_ro, project, ro_items, "RO")
+    uses_ss316_perm = any(
+        i.is_active and i.category_code == "03_PERMEATE_SS316" and "ss316" in (i.item_name or "").lower()
+        for i in ro_items
+    )
+    permeate_label = "Jalur Permeate (SS316)" if uses_ss316_perm else "Jalur Permeate (PPR PN16)"
+    ws_summary["B23"] = permeate_label
+
+    if project.pricing_mode == "SDD_STANDARD":
+        ws_summary["B15"] = f"Harga Jual Lump-Sum (Mat*{m_mat} + Lab*{m_lab})"
+        ws_summary["C15"] = f"=(C11*$C$7)+((C12+C13)*{m_lab})"
+        ws_summary["B16"] = "Instalasi (Included in Lump-Sum)"
+        ws_summary["C16"] = 0
 
     include_dist = bool((project.field_notes_json or {}).get("include_distribution_system", False))
     dist_items = [i for i in project.bom_items if i.section_type == "DISTRIBUTION" and i.is_active]
 
+    # Clone clean 100-row template before ws_ro is populated or expanded
+    ws_dist = None
     if include_dist and dist_items:
-        ws_dist = wb.create_sheet("Distribusi")
-        dist_meta = _write_bom_sheet(ws_dist, project, dist_items, "Distribusi")
-        grand_r = ro_meta["total_sell_row"] + 2
-        ws_ro.cell(grand_r, 2, "GRAND TOTAL (RO + DISTRIBUSI, Excl. PPN)").font = Font(name="Calibri", size=11, bold=True, color="1E3A8A")
-        c_g = ws_ro.cell(grand_r, 3, f"=C{ro_meta['total_sell_row']}+Distribusi!C{dist_meta['total_sell_row']}")
-        c_g.number_format = "#,##0"
-        c_g.font = Font(name="Calibri", size=11, bold=True, color="1E3A8A")
+        ws_dist = wb.copy_worksheet(ws_ro)
+        ws_dist.title = "Distribusi"
+        ws_dist["A1"] = f'="DATA BoM & HPP — SISTEM DISTRIBUSI"&IF(\'Ringkasan & HPP\'!C5="",""," ("&UPPER(\'Ringkasan & HPP\'!C5)&")")'
+        dv_blk = DataValidation(type="list", formula1="'Ringkasan & HPP'!$B$21:$B$34", allow_blank=True)
+        dv_typ = DataValidation(type="list", formula1='"Material,Tenaga Kerja - Workshop,Tenaga Kerja - Lapangan"', allow_blank=True)
+        ws_dist.add_data_validation(dv_blk)
+        ws_dist.add_data_validation(dv_typ)
+        dv_blk.add("B5:B104")
+        dv_typ.add("C5:C104")
+
+    ro_last_row = _populate_bom_sheet(ws_ro, ro_items, permeate_label=permeate_label)
+    if ro_last_row > 104:
+        for r in range(11, 35):
+            cell = ws_summary.cell(r, 3)
+            if isinstance(cell.value, str) and "$104" in cell.value:
+                cell.value = cell.value.replace("$104", f"${ro_last_row}")
+        dn_area = wb.defined_names.get("INPUT_BOM_AREA")
+        if dn_area is not None and "$104" in (dn_area.attr_text or ""):
+            dn_area.attr_text = dn_area.attr_text.replace("$104", f"${ro_last_row}")
+
+    if ws_dist is not None:
+        dist_last_row = _populate_bom_sheet(ws_dist, dist_items, permeate_label=permeate_label)
+        _append_distribution_summary(ws_summary, project, dist_last_row=dist_last_row)
 
     if out_path is None:
         safe_no = "".join(ch if ch.isalnum() else "_" for ch in project.proposal_no)
