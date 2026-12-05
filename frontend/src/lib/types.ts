@@ -144,7 +144,7 @@ export interface AuthUser {
   id: number;
   username: string;
   full_name: string;
-  role: "ENGINEER" | "SALES" | "DIRECTOR" | "ADMIN" | string;
+  role: "ENGINEER" | "SALES" | "DIRECTOR" | "ADMIN" | "DEVELOPER" | string;
   is_active: boolean;
   created_at: string;
 }

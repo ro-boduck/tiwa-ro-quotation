@@ -109,9 +109,17 @@ def test_auth_rbac_and_uploads_lockdown(client):
     eng_h = _login(client, "engineer", "tiwa2026")
     sales_h = _login(client, "sales", "tiwa2026")
     dir_h = _login(client, "director", "tiwa-dir-2026")
+    admin_h = _login(client, "admin", "tiwa-admin-2026")
+    dev_h = _login(client, "developer", "tiwa-dev-2026")
 
-    # Engineer cannot change settings or approve projects
-    assert client.put("/api/settings", json={"quote_validity_days": 45}, headers=eng_h).status_code == 403
+    # Non-developer roles cannot read or change settings; Engineer cannot approve projects
+    for non_dev_h in (eng_h, sales_h, dir_h, admin_h):
+        assert client.get("/api/settings", headers=non_dev_h).status_code == 403
+        assert client.put("/api/settings", json={"quote_validity_days": 45}, headers=non_dev_h).status_code == 403
+    res_dev_get = client.get("/api/settings", headers=dev_h)
+    assert res_dev_get.status_code == 200
+    current_qvd = res_dev_get.json().get("quote_validity_days", 30)
+    assert client.put("/api/settings", json={"quote_validity_days": current_qvd}, headers=dev_h).status_code == 200
     assert client.post("/api/projects/1/approve", headers=eng_h).status_code == 403
 
     # Sales cannot overwrite master catalog via apply-candidate

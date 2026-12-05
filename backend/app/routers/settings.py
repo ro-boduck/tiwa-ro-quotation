@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import log_audit, require_roles
 from app.config import load_settings, save_settings
 from app.database import get_db
 from app.models import User
@@ -24,7 +24,7 @@ def _mask(secret: str) -> str:
 
 
 @router.get("")
-def get_settings(_user: User = Depends(get_current_user)) -> dict[str, Any]:
+def get_settings(_dev: User = Depends(require_roles("DEVELOPER"))) -> dict[str, Any]:
     s = load_settings()
     return {
         "llm_provider": s.llm_provider,
@@ -60,7 +60,7 @@ def get_settings(_user: User = Depends(get_current_user)) -> dict[str, Any]:
 @router.put("")
 def update_settings(
     payload: SettingsUpdate,
-    admin: User = Depends(require_roles("ADMIN", "DIRECTOR")),
+    dev: User = Depends(require_roles("DEVELOPER")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     updates = payload.model_dump(exclude_unset=True)
@@ -70,6 +70,6 @@ def update_settings(
             del updates[key_field]
     save_settings(updates)
     redacted_keys = [k for k in updates.keys()]
-    log_audit(db, user=admin, action="UPDATE_SETTINGS", detail={"updated_fields": redacted_keys})
+    log_audit(db, user=dev, action="UPDATE_SETTINGS", detail={"updated_fields": redacted_keys})
     db.commit()
-    return get_settings(admin)
+    return get_settings(dev)

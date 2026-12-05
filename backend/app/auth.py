@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -59,11 +60,13 @@ def decode_token(token: str) -> dict[str, Any]:
 
 
 def ensure_default_users(db: Session) -> None:
+    dev_password = os.environ.get("TIWA_DEVELOPER_PASSWORD", "tiwa-dev-2026")
     defaults = [
         ("engineer", "Lead Process Engineer TiWA", "ENGINEER", "tiwa2026"),
         ("sales", "Sales Engineer TiWA", "SALES", "tiwa2026"),
         ("director", "Boen Welly (Direktur)", "DIRECTOR", "tiwa-dir-2026"),
         ("admin", "System Administrator", "ADMIN", "tiwa-admin-2026"),
+        ("developer", "System Developer TiWA", "DEVELOPER", dev_password),
     ]
     changed = False
     for uname, fname, role, pwd in defaults:
@@ -113,7 +116,7 @@ def get_current_user(
 
 def require_roles(*allowed_roles: str) -> Callable[..., User]:
     def _dep(user: User = Depends(get_current_user)) -> User:
-        if user.role not in allowed_roles:
+        if user.role not in allowed_roles and user.role != "DEVELOPER":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Akses ditolak: role '{user.role}' tidak memiliki izin ({', '.join(allowed_roles)}).",

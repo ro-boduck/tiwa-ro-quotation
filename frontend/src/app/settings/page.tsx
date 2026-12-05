@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, Save } from "lucide-react";
-import { WorkspaceTopbar } from "@/components/AppShell";
+import { AlertCircle, CheckCircle2, Loader2, LockKeyhole, Save } from "lucide-react";
+import { useWorkspaceShell, WorkspaceTopbar } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import { SettingsData } from "@/lib/types";
 
 export default function SettingsPage() {
+  const { user, authReady, openLoginModal } = useWorkspaceShell();
+  const isDeveloper = user?.role === "DEVELOPER";
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,11 +65,14 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
+    if (!authReady) return;
+    if (!isDeveloper) {
+      setSettings(null);
+      setLoading(false);
+      return;
+    }
     loadSettings();
-    const onAuthChanged = () => loadSettings();
-    window.addEventListener("tiwa-auth-changed", onAuthChanged);
-    return () => window.removeEventListener("tiwa-auth-changed", onAuthChanged);
-  }, []);
+  }, [authReady, isDeveloper]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,6 +114,53 @@ export default function SettingsPage() {
       setSaving(false);
     }
   };
+
+  if (!authReady) {
+    return (
+      <>
+        <WorkspaceTopbar title="API & Konfigurasi Sistem" />
+        <div className="max-w-[960px] mx-auto px-5 md:px-8 pt-6 pb-12">
+          <div className="tiwa-card flex items-center gap-2.5 text-sm text-[#475569]">
+            <Loader2 className="w-5 h-5 animate-spin text-[#3B3E95]" aria-hidden="true" />
+            <span>Memverifikasi hak akses...</span>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (!isDeveloper) {
+    return (
+      <>
+        <WorkspaceTopbar title="Akses Terbatas" />
+        <div className="max-w-[640px] mx-auto px-5 md:px-8 pt-10 pb-12">
+          <section className="tiwa-card space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-[10px] bg-[#FEF2F2] text-[#B91C1C] inline-flex items-center justify-center shrink-0">
+                <LockKeyhole className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-[16px] font-semibold text-[#0F172A]">
+                  Halaman Khusus Akun Developer
+                </h2>
+                <p className="text-[13.5px] text-[#475569] leading-relaxed">
+                  Menu API &amp; Konfigurasi disembunyikan dan dibatasi hanya untuk akun dengan role Developer.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <Link href="/" className="tiwa-secondary-btn">
+                Kembali ke Daftar Proyek
+              </Link>
+              <button type="button" onClick={openLoginModal} className="tiwa-primary-btn">
+                {user ? "Ganti ke Akun Developer" : "Login Akun Developer"}
+              </button>
+            </div>
+          </section>
+        </div>
+      </>
+    );
+  }
 
   return (
     <form onSubmit={handleSave}>

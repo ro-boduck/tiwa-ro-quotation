@@ -377,7 +377,7 @@ class UserOut(BaseModel):
 class UserCreateRequest(BaseModel):
     username: str
     full_name: str
-    role: Literal["ENGINEER", "SALES", "DIRECTOR", "ADMIN"] = "ENGINEER"
+    role: Literal["ENGINEER", "SALES", "DIRECTOR", "ADMIN", "DEVELOPER"] = "ENGINEER"
     password: str
 
 

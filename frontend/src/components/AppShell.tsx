@@ -18,23 +18,32 @@ import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import { AuthUser } from "@/lib/types";
 import { TiwaEmblem } from "./YugaGraphics";
 
-const NAV_ITEMS = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof Folder;
+  developerOnly?: boolean;
+};
+
+const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Daftar Proyek", icon: Folder },
   { href: "/projects/new", label: "Buat Penawaran", icon: FilePlus2 },
   { href: "/catalog", label: "Katalog Komponen", icon: Package },
   { href: "/knowledge", label: "Manual FilmTec™", icon: BookOpen },
-  { href: "/settings", label: "API & Konfigurasi", icon: Settings },
+  { href: "/settings", label: "API & Konfigurasi", icon: Settings, developerOnly: true },
 ];
 
 type SidebarContextValue = {
   openMobileSidebar: () => void;
   user: AuthUser | null;
+  authReady: boolean;
   openLoginModal: () => void;
 };
 
 const SidebarContext = createContext<SidebarContextValue>({
   openMobileSidebar: () => undefined,
   user: null,
+  authReady: false,
   openLoginModal: () => undefined,
 });
 
@@ -78,6 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [username, setUsername] = useState("engineer");
   const [password, setPassword] = useState("tiwa2026");
@@ -88,6 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const token = getAuthToken();
     if (!token) {
       setUser(null);
+      setAuthReady(true);
       return;
     }
     try {
@@ -97,6 +108,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setAuthToken(null);
       setUser(null);
       setLoginOpen(true);
+    } finally {
+      setAuthReady(true);
     }
   }, []);
 
@@ -141,6 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       value={{
         openMobileSidebar: () => setSidebarOpen(true),
         user,
+        authReady,
         openLoginModal: () => setLoginOpen(true),
       }}
     >
@@ -186,7 +200,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <nav aria-label="Menu utama" className="px-2 py-4 flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
+              {NAV_ITEMS.filter((item) => !item.developerOnly || user?.role === "DEVELOPER").map((item) => {
                 const Icon = item.icon;
                 const active =
                   item.href === "/"

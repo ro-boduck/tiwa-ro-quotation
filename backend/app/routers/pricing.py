@@ -37,10 +37,10 @@ def apply_price_candidate(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    if payload.save_to_master_catalog and user.role not in ("ENGINEER", "ADMIN", "DIRECTOR"):
+    if payload.save_to_master_catalog and user.role not in ("ENGINEER", "ADMIN", "DIRECTOR", "DEVELOPER"):
         raise HTTPException(
             status_code=403,
-            detail="Hanya role ENGINEER, DIRECTOR, atau ADMIN yang boleh menyimpan harga ke Master Catalog.",
+            detail="Hanya role ENGINEER, DIRECTOR, ADMIN, atau DEVELOPER yang boleh menyimpan harga ke Master Catalog.",
         )
     bom_item = db.query(ProjectBomItem).filter(ProjectBomItem.id == payload.bom_item_id).first()
     if not bom_item:

@@ -308,8 +308,8 @@ def update_project(
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
     updates = payload.model_dump(exclude_unset=True)
-    if updates.get("status") == "APPROVED" and user.role not in ("DIRECTOR", "ADMIN"):
-        raise HTTPException(status_code=403, detail="Approval proyek hanya melalui endpoint /approve oleh DIRECTOR/ADMIN.")
+    if updates.get("status") == "APPROVED" and user.role not in ("DIRECTOR", "ADMIN", "DEVELOPER"):
+        raise HTTPException(status_code=403, detail="Approval proyek hanya melalui endpoint /approve oleh DIRECTOR/ADMIN/DEVELOPER.")
     for k, v in updates.items():
         setattr(p, k, v)
     log_audit(db, user=user, action="UPDATE_PROJECT", project_id=p.id, detail={"fields": list(updates.keys())})

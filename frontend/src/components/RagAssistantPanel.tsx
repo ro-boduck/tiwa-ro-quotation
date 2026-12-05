@@ -598,7 +598,8 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   const canUpload =
     user?.role === "ENGINEER" ||
     user?.role === "DIRECTOR" ||
-    user?.role === "ADMIN";
+    user?.role === "ADMIN" ||
+    user?.role === "DEVELOPER";
 
   const contextLabel = project
     ? `Proyek ${project.proposal_no}`
