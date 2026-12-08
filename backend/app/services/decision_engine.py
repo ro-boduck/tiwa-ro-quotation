@@ -476,13 +476,80 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         )
         sort_idx += 1
 
+    def find_sku(
+        *,
+        sku_prefix: str | None = None,
+        cat_code: str | None = None,
+        name_likes: tuple[str, ...] = (),
+        exclude_likes: tuple[str, ...] = (),
+    ) -> MasterItem | None:
+        q = db.query(MasterItem)
+        if cat_code:
+            q = q.filter(MasterItem.category_code == cat_code)
+        if sku_prefix:
+            q = q.filter(MasterItem.sku_code.ilike(f"{sku_prefix}%"))
+        for pat in name_likes:
+            q = q.filter(MasterItem.standard_name.ilike(pat))
+        for ex in exclude_likes:
+            q = q.filter(~MasterItem.standard_name.ilike(ex))
+        return q.order_by(MasterItem.id).first()
+
+    def add_catalog_or_fallback(
+        section: str,
+        cat_code: str,
+        subgroup: str,
+        *,
+        sku_prefix: str | None = None,
+        cat_lookup: str | None = None,
+        name_likes: tuple[str, ...] = (),
+        exclude_likes: tuple[str, ...] = (),
+        fallback_name: str,
+        qty: float,
+        unit: str,
+        fallback_cost: float,
+        shipping_cost: float = 0.0,
+        power_kw: float = 0.0,
+        specs_note: str = "",
+        formula_note: str = "",
+        force_name: str | None = None,
+    ) -> None:
+        m = find_sku(
+            sku_prefix=sku_prefix,
+            cat_code=cat_lookup or cat_code,
+            name_likes=name_likes,
+            exclude_likes=exclude_likes,
+        )
+        name = force_name or (m.standard_name if m else fallback_name)
+        cost = float(m.unit_cost) if (m and m.unit_cost and m.unit_cost > 0) else float(fallback_cost)
+        add_row(section, cat_code, subgroup, name, qty, unit, cost, shipping_cost=shipping_cost, power_kw=power_kw, specs_note=specs_note, master_item=m, formula_note=formula_note)
+
+    if feed_flow <= 2.4:
+        pvc_dn, pvc_in, perm_dn, perm_in, hpp_dn, hpp_in, qty_mult = "DN35", '1 1/4"', "DN25", '3/4"', "DN32", '1"', 1
+    elif feed_flow <= 8.5:
+        pvc_dn, pvc_in, perm_dn, perm_in, hpp_dn, hpp_in, qty_mult = "DN40", '1 1/2"', "DN32", '1"', "DN40", '1 1/4"', 2
+    else:
+        pvc_dn, pvc_in, perm_dn, perm_in, hpp_dn, hpp_in, qty_mult = "DN50", '2"', "DN40", '1 1/4"', "DN50", '1 1/2"', 3
+
     # 1. SKID
-    add_row("RO_MAIN", "01_SKID", "skid", f"Skid Frame SS304 Hollow 50x50 + Siku + UNP (Scale {project.capacity_m3_day:.0f} CMD)", 1, "lot", round(9500000 * scale_factor, -4), specs_note="Baseline struktur sesuai kapasitas")
+    add_catalog_or_fallback("RO_MAIN", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%Hollow SS%",), fallback_name="Hollow SS 50 x 50 (Tebal 1.2)", qty=max(2, round(5 * scale_factor)), unit="pcs", fallback_cost=714000.0, specs_note="Rangka utama skid SS304")
+    add_catalog_or_fallback("RO_MAIN", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%Siku SS%",), fallback_name="Siku SS 50 x 50 x 5mm", qty=max(1, math.ceil(1.5 * scale_factor)), unit="pcs", fallback_cost=1215000.0)
+    if project.capacity_m3_day >= 20.0:
+        add_catalog_or_fallback("RO_MAIN", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%UNP 80%",), fallback_name="UNP 80", qty=max(1, round(scale_factor)), unit="pcs", fallback_cost=450000.0)
+    add_catalog_or_fallback("RO_MAIN", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%Material Kerja%", "%Finishing%"), fallback_name="Material Kerja, Kawat Las Argon & Finishing Skid", qty=1, unit="lot", fallback_cost=round(1200000.0 * min(max(scale_factor, 0.5), 1.5), -4))
 
     # 2. PIPA PVC
-    add_row("RO_MAIN", "02_PIPA_PVC", "pvc", f"Paket Pipa, Fitting & Valve PVC AW Pre-Treatment (Flow {feed_flow:.1f} m3/h)", 1, "lot", round(14000000 * scale_factor, -4))
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PIPE-STD-AW", name_likes=(f"%{pvc_dn}%", "%4M%"), fallback_name=f"Pipa PVC Rucika Standard AW {pvc_dn} ({pvc_in}) x 4M", qty=3 * qty_mult, unit="pcs", fallback_cost=89500.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-ELBOW", name_likes=(f"%{pvc_dn}%",), fallback_name=f"Fitting PVC Rucika Elbow (AW) {pvc_dn} ({pvc_in})", qty=5 * qty_mult, unit="pcs", fallback_cost=15000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-TEE", name_likes=(f"%{pvc_dn}%",), fallback_name=f"Fitting PVC Rucika Tee (AW) {pvc_dn} ({pvc_in})", qty=3 * qty_mult, unit="pcs", fallback_cost=22000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Watermur pvc%",), fallback_name=f"Watermur PVC AW {pvc_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=65000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-VALVE_SOCKET", name_likes=(f"%{pvc_in.replace(chr(34), '')}%",), fallback_name=f"Fitting PVC Rucika Valve Socket / SDL (AW) {pvc_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=12000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Reducer pvc%",), fallback_name=f"Reducer PVC AW {pvc_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=18000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Ball valve pvc%",), fallback_name=f"Ball Valve PVC {pvc_in}", qty=max(2, qty_mult + 1), unit="pcs", fallback_cost=95000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Air Release Valve%",), fallback_name='Air Release Valve Vacuum Breakers 1 inch', qty=max(2, qty_mult * 2), unit="pcs", fallback_cost=200000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-RUGLUE", name_likes=("%400%",), fallback_name="RUGlue Lem Pipa & Fitting uPVC Kaleng 400 g", qty=qty_mult, unit="pcs", fallback_cost=61100.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-RUTAPE", name_likes=('%1"%',), fallback_name='RUTape PTFE Thread Seal Tape 1"', qty=2 * qty_mult, unit="pcs", fallback_cost=11200.0)
 
-    # 3. PERMEATE PIPING (PPR default for low-TDS compact RO unless SS316 required/requested)
+    # 3. PERMEATE PIPING
     notes_lower = str(field.get("notes") or "").lower()
     perm_pref = str(field.get("permeate_material") or "").upper()
     use_ss316_permeate = (
@@ -494,12 +561,34 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         or (project.capacity_m3_day >= 50.0 and perm_pref != "PPR")
     )
     if use_ss316_permeate:
-        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", "Paket Pipa, Watermur, Tee, Valve & Bubut Jalur Permeate SS316", 1, "lot", round(45000000 * scale_factor, -4))
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="TIWA-", name_likes=("%Pipa SS316%",), fallback_name=f"Pipa SS316 {perm_in} Sch. 20 (Jalur Permeate)", qty=max(1, qty_mult), unit="pcs", fallback_cost=2200000.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="TIWA-", name_likes=("%Watermur SS316%",), fallback_name=f"Watermur SS316 {perm_in} #150 (Permeate)", qty=3 * qty_mult, unit="pcs", fallback_cost=127000.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="TIWA-", name_likes=("%Tee SS%",), fallback_name=f"Tee Drat Dalam SS316 {perm_in} #150 (Permeate)", qty=2 * qty_mult, unit="pcs", fallback_cost=120000.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="TIWA-", name_likes=("%Elbow Drat Dalam SS316%",), fallback_name=f"Elbow Drat Dalam SS316 {perm_in} (Permeate)", qty=4 * qty_mult, unit="pcs", fallback_cost=80000.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="TIWA-", name_likes=("%Double Nipple SS316%",), fallback_name=f"Double Nipple SS316 {perm_in} (Permeate)", qty=4 * qty_mult, unit="pcs", fallback_cost=80000.0)
+        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", f"Ball Valve SS316 {perm_in} #1000 (Jalur Permeate)", max(2, qty_mult), "pcs", 195000.0)
     else:
-        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", "Paket Pipa, Fitting & Valve PPR PN16 Jalur Permeate", 1, "lot", round(8000000 * scale_factor, -4), specs_note="Standar PPR (klien tidak request SS316)")
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="RCK-PPR-PN16", cat_lookup="05_MATERIAL_PPR_HPP", name_likes=(f"%{perm_dn}%",), exclude_likes=("%SS316%",), fallback_name=f"Pipa PPR Rucika Kelen Green PN16 {perm_dn} ({perm_in}) x 4M (Permeate)", force_name=f"Pipa PPR Rucika Kelen Green PN16 {perm_dn} ({perm_in}) x 4M (Permeate)", qty=2 * qty_mult, unit="pcs", fallback_cost=150300.0, specs_note="Standar PPR PN16 (klien tidak request SS316)")
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="RCK-PPR-ELBOW_FEMALE", cat_lookup="05_MATERIAL_PPR_HPP", name_likes=(f"%{perm_dn}%",), exclude_likes=("%SS316%",), fallback_name=f"Fitting PPR Rucika Elbow Female 90° {perm_dn} (Permeate)", force_name=f"Fitting PPR Rucika Elbow Female 90° {perm_dn} (Permeate)", qty=4 * qty_mult, unit="pcs", fallback_cost=48600.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="RCK-PPR-REDUCED_TEE", cat_lookup="05_MATERIAL_PPR_HPP", name_likes=(f"%{perm_dn}%",), exclude_likes=("%SS316%",), fallback_name=f"Fitting PPR Rucika Tee {perm_dn} (Permeate)", force_name=f"Fitting PPR Rucika Tee {perm_dn} (Permeate)", qty=2 * qty_mult, unit="pcs", fallback_cost=13200.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="RCK-PPR-MALE_UNION", cat_lookup="05_MATERIAL_PPR_HPP", name_likes=(f"%{perm_dn}%",), exclude_likes=("%SS316%",), fallback_name=f"Fitting PPR Rucika Male Union / Watermur {perm_dn} (Permeate)", force_name=f"Fitting PPR Rucika Male Union / Watermur {perm_dn} (Permeate)", qty=2 * qty_mult, unit="pcs", fallback_cost=203800.0)
+        add_catalog_or_fallback("RO_MAIN", "03_PERMEATE_SS316", "permeate", sku_prefix="RCK-PPR-ELBOW_MALE", cat_lookup="05_MATERIAL_PPR_HPP", name_likes=(f"%{perm_dn}%",), exclude_likes=("%SS316%",), fallback_name=f"Fitting PPR Rucika Elbow Male Thread {perm_dn} (Permeate)", force_name=f"Fitting PPR Rucika Elbow Male Thread {perm_dn} (Permeate)", qty=2 * qty_mult, unit="pcs", fallback_cost=58700.0)
+        add_row("RO_MAIN", "03_PERMEATE_SS316", "permeate", f"Ball Valve PPR {perm_in} (Jalur Permeate)", 2, "pcs", 145000.0, specs_note="Standar PPR PN16")
 
     # 5. MATERIAL PPR HPP
-    add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Paket Pipa High-Pressure ({'Super Duplex / SS316 Sch80' if wetted_mat == 'Duplex 2205' else 'PPR PN20 / SS316'}) & Check Valve", 1, "lot", round((28000000 if wetted_mat == "Duplex 2205" else 16000000) * scale_factor, -4))
+    if wetted_mat == "Duplex 2205" or project.system_type == "SWRO":
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Pipa High-Pressure Duplex / SS316 Sch.80 {hpp_in}", max(2, qty_mult), "pcs", 4500000.0, specs_note="High-pressure SWRO line")
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Elbow 90° High-Pressure SS316 / Duplex {hpp_in}", 4 * qty_mult, "pcs", 285000.0)
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Tee & Reducer High-Pressure SS316 / Duplex {hpp_in}", 2 * qty_mult, "pcs", 350000.0)
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", "Coupling Victaulic & Grooving High-Pressure RO", max(2, pv_qty * 2), "pcs", 950000.0)
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} #1000", max(1, qty_mult - 1), "pcs", 950000.0)
+    else:
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="RCK-PPR-PN20", name_likes=(f"%{hpp_dn}%",), fallback_name=f"Pipa PP-R Rucika Kelen Green PN20 {hpp_dn} ({hpp_in}) x 4M (HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=262400.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDL Watermur PPR%",), fallback_name=f"SDL Watermur PPR {hpp_in} (Male Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=270000.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDD Watermur PPR%",), fallback_name=f"SDD Watermur PPR {hpp_in} (Female Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=215100.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Elbow PPR%",), fallback_name=f"Elbow PPR PN20 {hpp_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=28800.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Tee PPR%",), fallback_name=f"Tee PPR PN20 {hpp_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=51500.0)
+        add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} (Tusen Klep HPP)", 1, "pcs", 490000.0 if wetted_mat != "SS304" else 350000.0)
 
     # 6. PRODUCT TANK
     if modules.get("product_tank", True):
@@ -508,19 +597,19 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         add_row("RO_MAIN", "06_PRODUCT_TANK", "product_tank", tank_item.standard_name if tank_item else "Tangki Penguin TD 2000 (2000 L)", tank_qty, "pcs", tank_item.unit_cost if tank_item else 6000000.0, master_item=tank_item)
         add_row("RO_MAIN", "06_PRODUCT_TANK", "product_tank", "Floating Switch Custom As SS316", min(3, tank_qty), "pcs", 1800000.0)
 
-    # 7. PANEL & KABEL
-    panel_cost = 40000000.0 if project.capacity_m3_day >= 50 else (22000000.0 if project.capacity_m3_day >= 20 else 10500000.0)
-    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", f"PANEL RO: PLC Siemens LOGO!, Schneider Parts, VFD & Sensor ({field.get('power_supply', '3ph_380v')})", 1, "set", panel_cost)
-
     # 8. CARTRIDGE FILTER & OPTIONAL UF SYSTEM
     if modules.get("uf_system"):
-        add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "uf", f"Ultrafiltration (UF) Hollow Fiber Skid {feed_flow:.1f} m3/h (SDI Reduction)", 1, "set", round(28000000 * scale_factor, -4), power_kw=0.0, specs_note="Diaktifkan otomatis karena SDI > 4.0")
+        add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "uf", f"Ultrafiltration (UF) Hollow Fiber Module {feed_flow:.1f} m3/h (SDI Reduction)", 1, "set", round(24000000 * scale_factor, -4), specs_note="Diaktifkan otomatis karena SDI > 4.0")
+        add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "uf", "Rack, Valve Backwash & Pipa Koneksi UF Pre-Treatment", 1, "lot", round(4000000 * scale_factor, -4))
     if modules.get("cartridge_filter", True):
         if feed_flow >= 5:
-            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", "Cartridge Filter UPVC - M Cartridge 9 x 40 Kapasitas 18 m3/h", 2, "set", 6900000.0)
-            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", "Cartridge Filter Spun PP 40\" (5 Micron & 1 Micron)", 36, "pcs", 27000.0)
+            add_catalog_or_fallback("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", sku_prefix="TIWA-", name_likes=("%Cartridge Filter UPVC%",), fallback_name="Cartridge Filter UPVC - M Cartridge 9 x 40 Kapasitas 18 m3/h", qty=2, unit="set", fallback_cost=6900000.0)
+            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", 'Cartridge Filter Spun PP 40" (5 Micron)', 18, "pcs", 27000.0)
+            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", 'Cartridge Filter Spun PP 40" (1 Micron)', 18, "pcs", 27000.0)
         else:
-            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", "Housing Cartridge Big Blue 20\" + Spun PP 5u & 1u", 2, "set", 1350000.0)
+            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", 'Housing Cartridge Big Blue Transparan 20" (Inlet/Outlet 1")', 2, "pcs", 550000.0)
+            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", 'Cartridge Filter Spun PP Big Blue 20" (5 Micron)', 4, "pcs", 65000.0)
+            add_row("RO_MAIN", "08_HOUSING_CARTRIDGE", "cartridge", 'Cartridge Filter Spun PP Big Blue 20" (1 Micron)', 4, "pcs", 65000.0)
 
     # 9. MEMBRANE & HOUSING + SUB-ASSEMBLY EXPANSION
     dia_label = _infer_membrane_diameter_label(membrane_model)
@@ -539,39 +628,17 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     series_tok = "SW30" if "sw30" in membrane_model.lower() else ("BW30" if "bw30" in membrane_model.lower() else size_token)
     mem_item = (
         mem_q.filter(MasterItem.standard_name.ilike(f"%{membrane_model}%")).first()
-        or mem_q.filter(
-            MasterItem.standard_name.ilike(f"%{brand_tok}%"),
-            MasterItem.standard_name.ilike(f"%{series_tok}%"),
-            MasterItem.standard_name.ilike(f"%{size_token}%"),
-        ).first()
-        or mem_q.filter(
-            MasterItem.standard_name.ilike(f"%{brand_tok}%"),
-            MasterItem.standard_name.ilike(f"%{size_token}%"),
-        ).first()
+        or mem_q.filter(MasterItem.standard_name.ilike(f"%{brand_tok}%"), MasterItem.standard_name.ilike(f"%{series_tok}%"), MasterItem.standard_name.ilike(f"%{size_token}%")).first()
+        or mem_q.filter(MasterItem.standard_name.ilike(f"%{brand_tok}%"), MasterItem.standard_name.ilike(f"%{size_token}%")).first()
         or mem_q.filter(MasterItem.standard_name.ilike(f"%{size_token}%")).first()
     )
     mem_cost = mem_item.unit_cost if mem_item and mem_item.unit_cost > 0 else (3500000.0 if dia_label == "4 inch" else (2500000.0 if dia_label == "2.5 inch" else 8600000.0))
     add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", f"Membrane {mem_brand} {membrane_model}", membrane_qty, "pcs", mem_cost, shipping_cost=50000.0, master_item=mem_item)
 
-    hsg_base = (
-        db.query(MasterItem)
-        .filter(
-            MasterItem.category_code == "09_MEMBRANE_HOUSING",
-            MasterItem.standard_name.ilike(f"%{dia_label}%"),
-            ~MasterItem.standard_name.ilike("%Spare Part%"),
-        )
-    )
-    hsg_item = (
-        hsg_base.filter(
-            MasterItem.standard_name.ilike(f"%{els_per_pv} Element%"),
-            MasterItem.standard_name.ilike(f"%{pressure_psi} Psi%"),
-        ).first()
-        or hsg_base.filter(MasterItem.standard_name.ilike(f"%{els_per_pv} Element%")).first()
-        or hsg_base.first()
-    )
+    hsg_base = db.query(MasterItem).filter(MasterItem.category_code == "09_MEMBRANE_HOUSING", MasterItem.standard_name.ilike(f"%{dia_label}%"), ~MasterItem.standard_name.ilike("%Spare Part%"))
+    hsg_item = hsg_base.filter(MasterItem.standard_name.ilike(f"%{els_per_pv} Element%"), MasterItem.standard_name.ilike(f"%{pressure_psi} Psi%")).first() or hsg_base.filter(MasterItem.standard_name.ilike(f"%{els_per_pv} Element%")).first() or hsg_base.first()
     if hsg_item:
-        hsg_cost = hsg_item.unit_cost
-        hsg_name = hsg_item.standard_name
+        hsg_cost, hsg_name = hsg_item.unit_cost, hsg_item.standard_name
     else:
         if dia_label == "4 inch":
             hsg_cost = 4550000.0 if pressure_psi >= 1000 else (775000.0 if els_per_pv <= 1 else (1200000.0 if els_per_pv == 2 else 1500000.0))
@@ -583,23 +650,30 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", hsg_name, pv_qty, "unit", hsg_cost, shipping_cost=200000.0, master_item=hsg_item)
     add_row("RO_MAIN", "09_MEMBRANE_HOUSING", "membrane_housing", "Packing Peti Kayu & Ongkir Membrane/Housing", 2, "lot", 250000.0, specs_note="Sub-Assembly Logistics")
 
-    # 10. POMPA & MOTOR (Feed & HPP separated cleanly)
+    # 10. POMPA & MOTOR
     feed_name, feed_cost, feed_kw, feed_basis = _select_pump(db, "FEED", feed_flow, feed_head_m, wetted_mat)
     add_row("RO_MAIN", "10_POMPA_MOTOR", "pump", feed_name, 1, "unit", feed_cost, shipping_cost=200000.0, power_kw=feed_kw, formula_note=feed_basis, specs_note=f"Material {wetted_mat}, Head {feed_head_m:.0f}m")
-
     hpp_name, hpp_cost, hpp_kw, hpp_basis = _select_pump(db, "HPP", feed_flow, hpp_head_m, wetted_mat)
     add_row("RO_MAIN", "10_POMPA_MOTOR", "pump", hpp_name, 1, "unit", hpp_cost, shipping_cost=150000.0, power_kw=hpp_kw, formula_note=hpp_basis, specs_note=f"Material {wetted_mat}, Target {feed_press_bar:.1f} bar ({hpp_head_m:.1f}m)")
 
-    # 11. FRP TANK & MEDIA (Pretreatment Filter Vessel + Media + Control Valve + H2S Aeration)
+    # 7. PANEL & KABEL (Itemized)
+    power_supply_lbl = field.get("power_supply", "3ph_380v")
+    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", f"Box Panel Steel IP55 Powder Coated + Mounting Plate ({power_supply_lbl})", 1, "pcs", 4500000.0 if project.capacity_m3_day >= 50 else 2200000.0)
+    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", "PLC Siemens LOGO! 24RC + Modul Ekspansi I/O + Power Supply 24VDC", 1, "pcs", 4200000.0)
+    vfd_kw_tok = f"{hpp_kw:g} kW"
+    vfd_item = find_sku(sku_prefix="CNP26-07-A", cat_code="07_KABEL_PANEL", name_likes=(f"%{vfd_kw_tok}%",)) or find_sku(sku_prefix="CNP26-07-A2", cat_code="07_KABEL_PANEL")
+    vfd_cost = float(vfd_item.unit_cost) if (vfd_item and vfd_item.unit_cost < 50000000) else (12500000.0 if hpp_kw >= 5.5 else 6229000.0)
+    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", f"Variable Speed Drive (VFD) / Inverter HPP {vfd_kw_tok} ({vfd_item.standard_name if vfd_item else 'Schneider / CNP'})", 1, "pcs", vfd_cost, master_item=vfd_item)
+    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", "Komponen Proteksi Panel Schneider (MCB, Kontaktor, Thermal Overload, Relay Kontrol)", 1, "lot", 8500000.0 if project.capacity_m3_day >= 50 else 2800000.0)
+    add_row("RO_MAIN", "07_KABEL_PANEL", "panel", "Kabel Power NYYHY, Kabel Kontrol NYAF, Selector Switch & Pilot Lamp", 1, "lot", 5500000.0 if project.capacity_m3_day >= 50 else 1500000.0)
+
+    # 11. FRP TANK & MEDIA
     def _find_media_sku(ilike_pat: str) -> MasterItem | None:
-        return (
-            db.query(MasterItem)
-            .filter(MasterItem.category_code == "11_FRP_MEDIA", MasterItem.standard_name.ilike(ilike_pat))
-            .first()
-        )
+        return db.query(MasterItem).filter(MasterItem.category_code == "11_FRP_MEDIA", MasterItem.standard_name.ilike(ilike_pat)).first()
 
     if modules.get("h2s_aeration"):
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", "Paket Tray Aerator / Degasser H2S + Blower Aerasi", 1, "set", round(12500000 * scale_factor, -4), power_kw=0.37, specs_note="Diaktifkan karena H2S > 0.05 ppm")
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", "Tray Aerator / Degasser Tower H2S (FRP / PVC)", 1, "unit", round(8500000 * scale_factor, -4), specs_note="Diaktifkan karena H2S > 0.05 ppm")
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", "Ring Blower Aerasi + Pipa & Diffuser Udara", 1, "set", round(4000000 * scale_factor, -4), power_kw=0.37)
 
     frp_flt = _select_frp_vessel(db, feed_flow, variant="FILTER")
     media_liters = float((frp_flt.specs_json or {}).get("media_liters") or 200) if frp_flt else 200.0
@@ -609,22 +683,19 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         sand_sku = _find_media_sku("%Silica Sand%")
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Silica Sand Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else ("Automatic Filter Valve Runxin F67C" if is_small_frp else "RUNXIN F77BS / Automatic Filter Valve"), 1, "unit", vlv_flt.unit_cost if vlv_flt else (1369370.0 if is_small_frp else 4700000.0), master_item=vlv_flt)
-        sand_bags = max(2, math.ceil(media_liters / 40.0))
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", sand_sku.standard_name if sand_sku else "Silica Sand @40kg/bag KDK", sand_bags, "bag", sand_sku.unit_cost if sand_sku else 150000.0, master_item=sand_sku)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", sand_sku.standard_name if sand_sku else "Silica Sand @40kg/bag KDK", max(2, math.ceil(media_liters / 40.0)), "bag", sand_sku.unit_cost if sand_sku else 150000.0, master_item=sand_sku)
     if modules.get("manganese_filter"):
         vlv_flt = _find_media_sku("%F67C%" if is_small_frp else "%RUNXIN F77BS%")
         mn_sku = _find_media_sku("%Manganese Greensand%")
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Manganese / Ferrolite Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_flt.standard_name if vlv_flt else ("Automatic Filter Valve Runxin F67C" if is_small_frp else "RUNXIN F77BS / Automatic Filter Valve"), 1, "unit", vlv_flt.unit_cost if vlv_flt else (1369370.0 if is_small_frp else 4700000.0), master_item=vlv_flt)
-        mn_bags = max(1 if is_small_frp else 2, math.ceil(media_liters / 25.0))
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", mn_sku.standard_name if mn_sku else "Manganese Greensand / Ferrolite @25kg/bag", mn_bags, "bag", mn_sku.unit_cost if mn_sku else 475000.0, master_item=mn_sku)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", mn_sku.standard_name if mn_sku else "Manganese Greensand / Ferrolite @25kg/bag", max(1 if is_small_frp else 2, math.ceil(media_liters / 25.0)), "bag", mn_sku.unit_cost if mn_sku else 475000.0, master_item=mn_sku)
     if modules.get("carbon_filter", True):
         vlv_carb = _find_media_sku("%F67C%" if is_small_frp else "%F77B1%")
         carb_sku = _find_media_sku("%Haycarb%")
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_flt.standard_name if frp_flt else 'FRP 1054'} (Activated Carbon Filter)", 1, "unit", frp_flt.unit_cost if frp_flt else 1140000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_flt)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_carb.standard_name if vlv_carb else ("Automatic Carbon Filter Valve Runxin F67C" if is_small_frp else "RUNXIN Automatic Carbon Filter Valve (F77B1)"), 1, "unit", vlv_carb.unit_cost if vlv_carb else (1369370.0 if is_small_frp else 10200000.0), master_item=vlv_carb)
-        carbon_bags = max(1 if media_liters <= 60 else 3, math.ceil(media_liters / 50.0))
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", carb_sku.standard_name if carb_sku else "Activated carbon filter Haycarb @25kg / bag", carbon_bags, "bag", carb_sku.unit_cost if carb_sku else 980000.0, master_item=carb_sku)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", carb_sku.standard_name if carb_sku else "Activated carbon filter Haycarb @25kg / bag", max(1 if media_liters <= 60 else 3, math.ceil(media_liters / 50.0)), "bag", carb_sku.unit_cost if carb_sku else 980000.0, master_item=carb_sku)
     if modules.get("softener_filter"):
         frp_sft = _select_frp_vessel(db, feed_flow, variant="SOFTENER")
         sft_liters = float((frp_sft.specs_json or {}).get("media_liters") or media_liters) if frp_sft else media_liters
@@ -633,48 +704,75 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         brine_sku = _find_media_sku("%Brine Tank%")
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", f"{frp_sft.standard_name if frp_sft else 'FRP 3072 S.M Softener'} (Water Softener Unit)", 1, "unit", frp_sft.unit_cost if frp_sft else 7475000.0, shipping_cost=150000.0 if is_small_frp else 500000.0, master_item=frp_sft)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", vlv_sft.standard_name if vlv_sft else "RUNXIN Automatic Softener Valve (F63P3 / F79B)", 1, "unit", vlv_sft.unit_cost if vlv_sft else 5200000.0, master_item=vlv_sft)
-        resin_bags = max(2, math.ceil(sft_liters / 25.0))
-        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", resin_sku.standard_name if resin_sku else "Resin Kation Softener (Purolite C100E / Lewatit) @25L/bag", resin_bags, "bag", resin_sku.unit_cost if resin_sku else 1150000.0, master_item=resin_sku)
+        add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", resin_sku.standard_name if resin_sku else "Resin Kation Softener (Purolite C100E / Lewatit) @25L/bag", max(2, math.ceil(sft_liters / 25.0)), "bag", resin_sku.unit_cost if resin_sku else 1150000.0, master_item=resin_sku)
         add_row("RO_MAIN", "11_FRP_MEDIA", "frp_media", brine_sku.standard_name if brine_sku else "Brine Tank PE 100L + Garam Industri Regenerasi Resin", 1, "set", brine_sku.unit_cost if brine_sku else 1650000.0, master_item=brine_sku)
 
-    # 12. CHEMICAL DOSING
+    # 12. CHEMICAL DOSING (Itemized: Pump + Tangki + Chemical + Tubing/Valve)
+    def add_dosing_stream(section: str, label: str, pump_name: str, pump_cost: float, tank_vol_l: int, tank_cost: float, chem_name: str, chem_qty: float, chem_unit: str, chem_cost: float) -> None:
+        add_row(section, "12_CHEMICAL_DOSING", "dosing", pump_name, 1, "unit", pump_cost, power_kw=0.02, specs_note=f"Dosing {label}")
+        add_row(section, "12_CHEMICAL_DOSING", "dosing", f"Tangki Chemical PE {tank_vol_l} L ({label})", 1, "pcs", tank_cost)
+        add_row(section, "12_CHEMICAL_DOSING", "dosing", chem_name, chem_qty, chem_unit, chem_cost)
+        add_row(section, "12_CHEMICAL_DOSING", "dosing", f"Selang PE, Foot Valve & Injection Valve Dosing ({label})", 1, "lot", 450000.0)
+
+    small_dose = project.capacity_m3_day <= 20.0
+    dose_tank_vol = 100 if small_dose else 250
+    dose_tank_cost = 550000.0 if small_dose else 850000.0
     if modules.get("coagulant_dosing"):
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Coagulant PAC + Tangki PE 250L", 1, "set", 13500000.0, power_kw=0.02)
+        add_dosing_stream("RO_MAIN", "Coagulant PAC", "Dosing Pump ProMinent CNPb 0705 @ 5.2 lph (PAC)", 3800000.0 if small_dose else 8500000.0, dose_tank_vol, dose_tank_cost, "Coagulant PAC (Poly Aluminium Chloride) @25kg/bag", max(1, qty_mult), "bag", 450000.0)
     if modules.get("oxidant_dosing"):
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Oxidant (KMnO4 / NaOCl) + Tangki 250L", 1, "set", 13500000.0, power_kw=0.02)
+        add_dosing_stream("RO_MAIN", "Oxidant", "Dosing Pump ProMinent CNPb 0705 @ 5.2 lph (Oxidant)", 3800000.0 if small_dose else 8500000.0, dose_tank_vol, dose_tank_cost, "Chemical Oxidant (KMnO4 / NaOCl Industrial Grade)", max(1, qty_mult), "pcs", 650000.0)
     if modules.get("sbs_dechlorination"):
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump SBS Dechlorination (Sodium Bisulfite) + Tangki 250L", 1, "set", 13500000.0, power_kw=0.02)
+        add_dosing_stream("RO_MAIN", "SBS Dechlorination", "Dosing Pump ProMinent CNPb 0705 @ 5.2 lph (SBS)", 3800000.0 if small_dose else 8500000.0, dose_tank_vol, dose_tank_cost, "Sodium Bisulfite (SBS) Food Grade @25kg/bag", max(1, qty_mult), "bag", 525000.0)
     if modules.get("antiscalant_dosing"):
-        antiscalant_cost = 5200000.0 if project.capacity_m3_day <= 20.0 else 14000000.0
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Prominent + Tangki Chemical & Antiscalant", 1, "set", antiscalant_cost, power_kw=0.02)
+        add_dosing_stream("RO_MAIN", "Antiscalant RO", "Dosing Pump ProMinent CNPb 0705 PVT200A01001EN @ 5.2 lph (Antiscalant)", 3800000.0 if small_dose else 10800000.0, dose_tank_vol, dose_tank_cost, "Antiscalant RO Food Grade (Kemasan 30 kg/pail)", 1 if small_dose else 2, "pail", 1115550.0)
     if modules.get("chlorine_dosing_pre"):
-        add_row("RO_MAIN", "12_CHEMICAL_DOSING", "dosing", "1 Set Pre-Chlorine Dosing Pump Prominent + Tangki 250L", 1, "set", 14000000.0, power_kw=0.02)
+        add_dosing_stream("RO_MAIN", "Pre-Chlorine", "Dosing Pump ProMinent CNPb 0705 @ 5.2 lph (Pre-Chlorine)", 3800000.0 if small_dose else 10500000.0, dose_tank_vol, dose_tank_cost, "Chlorine / Sodium Hypochlorite (NaOCl 12%) @30kg/jerigen", max(1, qty_mult), "pcs", 450000.0)
 
     # 13. CIP SYSTEM
     if modules.get("cip_system"):
-        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", "CIP Tank 250 L (Profil PE)", 1, "pcs", 850000.0)
+        add_catalog_or_fallback("RO_MAIN", "13_CIP_SYSTEM", "cip", sku_prefix="TIWA-", name_likes=("%CIP Tank 250%",), fallback_name="CIP Tank 250 L (Profil PE)", qty=1, unit="pcs", fallback_cost=850000.0)
         mat_mult = 1.35 if wetted_mat in ("SS316", "Duplex 2205") else 1.0
         if dia_label in ("4 inch", "2.5 inch") or feed_flow <= 2.5:
-            cip_cost = round(7102000.0 * mat_mult, 2)
-            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CNP CHLF 4-30 Cap. 4 m3/h ({wetted_mat})", 1, "unit", cip_cost, power_kw=0.55)
+            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CNP CHLF 4-30 Cap. 4 m3/h ({wetted_mat})", 1, "unit", round(7102000.0 * mat_mult, 2), power_kw=0.55)
         else:
-            cip_cost = round(13975000.0 * mat_mult, 2)
-            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CHLF 12-50 Cap. 10 m3/h ({wetted_mat})", 1, "unit", cip_cost, power_kw=2.4)
-        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", "Material Instalasi CIP - PVC", 1, "lot", 2000000.0)
+            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CHLF 12-50 Cap. 10 m3/h ({wetted_mat})", 1, "unit", round(13975000.0 * mat_mult, 2), power_kw=2.4)
+        add_catalog_or_fallback("RO_MAIN", "13_CIP_SYSTEM", "cip", sku_prefix="RCK-PIPE-STD-AW", cat_lookup="02_PIPA_PVC", name_likes=("%DN35%", "%4M%"), fallback_name='Pipa PVC AW 1 1/4" x 4M (Jalur CIP)', qty=2, unit="pcs", fallback_cost=78000.0, force_name='Pipa PVC Rucika AW DN35 (1 1/4") x 4M (Jalur CIP)')
+        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", 'Elbow & Tee PVC AW 1 1/4" (Jalur CIP)', 8, "pcs", 15000.0)
+        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", 'Watermur & Ball Valve PVC AW 1 1/4" (Jalur CIP)', 6, "pcs", 75000.0)
 
-    # 15. INSTRUMENT & VALVE (Explicit PRV Safety Valve + TDS Monitor)
-    add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", f"Pressure Switch Danfoss KP5 & KP1 + Motorized Ball Valve {wetted_mat}", 1, "lot", 5600000.0 if wetted_mat == "SS304" else 6500000.0)
+    # 14. UV STERILIZER
+    if modules.get("uv_sterilizer") and not field.get("include_distribution_system"):
+        add_catalog_or_fallback("RO_MAIN", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%VP 950%",), fallback_name="UV Viqua/Pro VP 950 Kapasitas 34 GPM", qty=1, unit="pcs", fallback_cost=20500000.0, power_kw=0.12)
+        add_catalog_or_fallback("RO_MAIN", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%Stabilizer Matsuyama%",), fallback_name="Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt", qty=1, unit="pcs", fallback_cost=800000.0)
+        add_row("RO_MAIN", "14_UV_STERILIZER", "uv", "Ongkir UV & Material Koneksi Instalasi", 1, "lot", 1000000.0)
+
+    # 15. INSTRUMENT & VALVE
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", sku_prefix="TIWA-", name_likes=("%Danfoss KP5%",), fallback_name="Pressure Switch 0-25 bar (Danfoss KP5)", qty=1, unit="pcs", fallback_cost=750000.0)
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", sku_prefix="TIWA-", name_likes=("%KP1%",), fallback_name="Pressure Switch 0-10 bar (Danfoss KP1)", qty=1, unit="pcs", fallback_cost=550000.0)
+    mot_pref = "VLV-MOT304" if wetted_mat == "SS304" else "VLV-MOT316"
+    mot_size_pat = "%G1/2%" if feed_flow <= 2.4 else ("%G1 %" if feed_flow <= 5.5 else "%G1-1/2%")
+    mot_vlv = find_sku(sku_prefix=mot_pref, cat_code="15_INSTRUMENT_VALVE", name_likes=(mot_size_pat,)) or find_sku(sku_prefix=mot_pref, cat_code="15_INSTRUMENT_VALVE")
+    add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", mot_vlv.standard_name if mot_vlv else f"Motorized Ball Valve {wetted_mat} Q911F-16P ({hpp_in})", 2, "pcs", float(mot_vlv.unit_cost) if mot_vlv else (1800000.0 if wetted_mat == "SS304" else 1950000.0), master_item=mot_vlv)
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", f"Pressure Relief Valve (PRV) / Safety Valve {wetted_mat}", 1, "pcs", 1850000.0 if wetted_mat == "SS304" else 2650000.0)
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", "In-line TDS Monitor (Permeate & Raw Water)", 1, "unit", 1450000.0)
-    add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", "Pressure Gauge SS316 Liquid Filled & Flow Meter LZS (Permeate & Concentrate)", 1, "lot", 1750000.0)
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Pressure gauge 0-25%",), fallback_name="Pressure Gauge 0-25 bar SS316 Liquid Filled (HPP)", qty=1, unit="pcs", fallback_cost=215000.0)
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Pressure gauge 0-10%",), fallback_name="Pressure Gauge 0-10 bar SS316 Liquid Filled (Pre-Treatment)", qty=max(2, qty_mult + 1), unit="pcs", fallback_cost=215000.0)
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Flow Meter LZS%",), fallback_name="Flow Meter LZS Panel (Permeate)", qty=1, unit="pcs", fallback_cost=350000.0, force_name="Flow Meter LZS (Permeate)")
+    add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", "Flow Meter LZS (Concentrate / Reject)", 1, "pcs", 350000.0)
 
     # 16. CAT, BIAYA LAIN, OZONE, TENAGA KERJA
-    add_row("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", "Cat Jotun Marine Grade (Jotamastic 80 + Hardtop XP + Thinner)", 1, "lot", 1816050.0)
-    add_row("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "biaya_lain", "Asuransi Pengiriman & Transportasi Unit", 1, "lot", 2000000.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Jotamastic 80%",), fallback_name="Cat Jotamastic 80 (Primer) (Packing 4.6 L/set)", qty=1, unit="set", fallback_cost=487600.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 17%",), fallback_name="Thinner 17 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=237500.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Hardtop XP%",), fallback_name="Cat Top Coat - Hardtop XP RAL 9006 (Packing 4.05 L/set)", qty=1, unit="set", fallback_cost=700650.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 10%",), fallback_name="Thinner 10 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=300000.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "biaya_lain", sku_prefix="TIWA-", name_likes=("%Asuransi Pengiriman%",), fallback_name="Asuransi Pengiriman (Perkiraan)", qty=1, unit="lot", fallback_cost=1000000.0)
+    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "biaya_lain", sku_prefix="TIWA-", name_likes=("%Transportasi%",), fallback_name="Transportasi Unit & Handling", qty=1, unit="lot", fallback_cost=1000000.0)
     if modules.get("ozone_generator"):
-        add_row("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", "Ozone Generator 10g/h + Venturi SS316 + PTFE Tubing + Instalasi", 1, "set", 23500000.0, power_kw=0.15)
-    if modules.get("uv_sterilizer") and not field.get("include_distribution_system"):
-        add_row("RO_MAIN", "14_UV_STERILIZER", "uv", "UV Sterilizer Viqua VP 950 (34 gpm) + Stabilizer Matsuyama 1kW", 1, "set", 21300000.0, shipping_cost=1000000.0, power_kw=0.12)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Ozone Generator%",), fallback_name="Ozone Generator 10g/h", qty=1, unit="pcs", fallback_cost=6000000.0, power_kw=0.15)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Electrical Ozone%",), fallback_name="Electrical Ozone - Kabel NYYHY 3x2.5mm, Junction Box, Kontaktor, MCB", qty=1, unit="pcs", fallback_cost=3000000.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Venturi%",), fallback_name='Venturi Injector 1" (SS316)', qty=1, unit="pcs", fallback_cost=6000000.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Selang Supply Ozone%",), fallback_name="Selang Supply Ozone - Selang Teflon 8mm x 10mm / PTFE Tubing", qty=1, unit="pcs", fallback_cost=2000000.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Material Instalasi Ozone%",), fallback_name="Material Instalasi Ozone - SS316", qty=1, unit="pcs", fallback_cost=6500000.0)
 
     ws_days = max(5, round(16 * scale_factor))
     field_days = max(5, round(28 * scale_factor))
@@ -683,14 +781,28 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
 
     # OPTIONAL DISTRIBUTION SYSTEM
     if field.get("include_distribution_system"):
-        add_row("DISTRIBUTION", "01_SKID", "skid", "Support Pompa Distribusi Stainless Steel", 1, "lot", 3500000.0)
-        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Paket Pipa, Fitting, Valve SS316 & Pressure Tank 200L Global", 1, "lot", round(65000000 * scale_factor, -4))
-        add_row("DISTRIBUTION", "07_KABEL_PANEL", "panel", "Panel Pompa Distribusi Jockey Running Bergantian + 2 VFD", 1, "set", 35000000.0 if project.capacity_m3_day >= 50 else 18000000.0)
+        add_catalog_or_fallback("DISTRIBUTION", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%Support Pompa Distribusi%",), fallback_name="Support Pompa Distribusi Stainless Steel", qty=1, unit="pcs", fallback_cost=3500000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Pressure Tank 200 L Global Pressure Tanks C2B-200LV", 1, "pcs", 14500000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", 'Instalasi Header & Konektor Pressure Tank 1" ke 1 1/4"', 1, "lot", 4000000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", 'Pipa SS316 Distribusi 2" Sch. 20', max(2, round(3 * scale_factor)), "pcs", 4500000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Tee, Elbow & Reducer Drat Dalam SS316 Distribusi", max(10, round(25 * scale_factor)), "pcs", 160000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Watermur & Double Nipple Drat Dalam SS316 Distribusi", max(12, round(30 * scale_factor)), "pcs", 140000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", 'Ball Valve SS316 2" #1000 (Jalur Distribusi)', max(2, round(6 * scale_factor)), "pcs", 380000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", 'Check Valve Spring SS316 2" #1000 (Tusen Klep Distribusi)', 2, "pcs", 490000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Pressure Switch Danfoss KP1 (Kontrol Pompa Distribusi)", 1, "pcs", 750000.0)
+        add_row("DISTRIBUTION", "04_INSTALASI_DISTRIBUSI", "distribusi_pipa", "Pressure Gauge 0-10 Bar SS316 WIKA (Distribusi)", 1, "pcs", 950000.0)
+
+        vfd_dist_qty = 2 if project.capacity_m3_day >= 50 else 1
+        add_row("DISTRIBUTION", "07_KABEL_PANEL", "panel", "Box Panel Distribusi & Kontaktor Running Bergantian", 1, "pcs", 12000000.0 if project.capacity_m3_day >= 50 else 6500000.0)
+        add_row("DISTRIBUTION", "07_KABEL_PANEL", "panel", "Inverter / VFD Pompa Distribusi 2.2 kW", vfd_dist_qty, "pcs", 6618000.0)
+        add_row("DISTRIBUTION", "07_KABEL_PANEL", "panel", "Kabel Power, Kabel Sensor Level & Aksesoris Panel Distribusi", 1, "lot", 9500000.0 if project.capacity_m3_day >= 50 else 4500000.0)
         add_row("DISTRIBUTION", "10_POMPA_MOTOR", "pump", "Distribution Pump CHLF 8-50 8m3/h @ 45m 2.2kW SS316 (Jockey)", 2, "unit", 15592500.0, shipping_cost=150000.0, power_kw=2.2)
         if modules.get("post_chlorine_dosing"):
-            add_row("DISTRIBUTION", "12_CHEMICAL_DOSING", "dosing", "1 Set Dosing Pump Chlorine + Tangki 250L (Prominent)", 1, "set", 14000000.0, power_kw=0.02)
+            add_dosing_stream("DISTRIBUTION", "Post-Chlorine Distribusi", "Dosing Pump ProMinent Chlorine (Jalur Distribusi)", 10500000.0, 250, 850000.0, "Chlorine / NaOCl Food Grade @30kg/jerigen (Distribusi)", 2, "pcs", 450000.0)
         if modules.get("uv_sterilizer"):
-            add_row("DISTRIBUTION", "14_UV_STERILIZER", "uv", "UV Sterilizer Viqua VP 950 (34 gpm) + Stabilizer Matsuyama 1kW", 1, "set", 21300000.0, shipping_cost=1000000.0, power_kw=0.12)
+            add_catalog_or_fallback("DISTRIBUTION", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%VP 950%",), fallback_name="UV Viqua/Pro VP 950 Kapasitas 34 GPM (Distribusi)", qty=1, unit="pcs", fallback_cost=20500000.0, power_kw=0.12)
+            add_catalog_or_fallback("DISTRIBUTION", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%Stabilizer Matsuyama%",), fallback_name="Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt (Distribusi)", qty=1, unit="pcs", fallback_cost=800000.0)
+            add_row("DISTRIBUTION", "14_UV_STERILIZER", "uv", "Ongkir UV & Material Koneksi Instalasi (Distribusi)", 1, "lot", 1000000.0)
         add_row("DISTRIBUTION", "16_CAT_OZONE_LAIN_LABOR", "labor_workshop", "Pekerjaan di workshop Distribusi 7 hari x 3 orang", 7, "hari", 600000.0, formula_note="Standar TiWA: Rp 200rb x 3 teknisi/hari")
         add_row("DISTRIBUTION", "16_CAT_OZONE_LAIN_LABOR", "labor_field", "Installasi di lapangan Distribusi 14 hari x 4 orang", 14, "hari", 1000000.0, formula_note="Standar TiWA: Rp 250rb x 4 teknisi/hari")
 

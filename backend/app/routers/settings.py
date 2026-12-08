@@ -54,6 +54,11 @@ def get_settings(_dev: User = Depends(require_roles("DEVELOPER"))) -> dict[str, 
         "min_gross_margin_pct": s.min_gross_margin_pct,
         "price_max_age_days": s.price_max_age_days,
         "allow_external_llm_client_pii": s.allow_external_llm_client_pii,
+        "camoufox_enabled": s.camoufox_enabled,
+        "camoufox_max_steps": s.camoufox_max_steps,
+        "camoufox_timeout_seconds": s.camoufox_timeout_seconds,
+        "camoufox_headless": s.camoufox_headless,
+        "camoufox_block_images": s.camoufox_block_images,
     }
 
 

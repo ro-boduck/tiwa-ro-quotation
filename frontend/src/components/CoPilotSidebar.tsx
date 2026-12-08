@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Loader2, Send, X } from "lucide-react";
+import { Check, ExternalLink, Loader2, Send, X } from "lucide-react";
 import { api } from "@/lib/api";
-import { CoPilotDiffItem, Project } from "@/lib/types";
+import { CoPilotDiffItem, CrawlTraceStep, Project } from "@/lib/types";
+import LiquidWaveSpinner from "@/components/ui/spinner-10";
 
 interface Props {
   project: Project;
@@ -13,37 +14,46 @@ interface Props {
 const PRESETS = [
   "Ganti semua pompa dan valve ke SS316",
   "Tambahkan modul UV Sterilizer dan Silica Sand Filter",
-  "Aktifkan Sistem Distribusi",
+  "Cari di web inline turbidity sensor 4-20mA RS485 di luar katalog dan masukkan ke BoM",
   "Ubah markup material ke 1.85",
 ];
 
 export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isScraping, setIsScraping] = useState(false);
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
   const [pendingCmd, setPendingCmd] = useState<string | null>(null);
   const [pendingDiff, setPendingDiff] = useState<CoPilotDiffItem[]>([]);
+  const [pendingCrawlPlanId, setPendingCrawlPlanId] = useState<string | null>(null);
+  const [crawlSteps, setCrawlSteps] = useState<CrawlTraceStep[]>([]);
 
   const previewInstruction = async (text: string) => {
     const cmd = text.trim();
     if (!cmd || loading) return;
+    const looksLikeScrape = /(webscrape|scrape|crawl|camoufox|cari|carikan|di luar katalog|online|tokopedia)/i.test(cmd);
     setInput("");
+    setIsScraping(looksLikeScrape);
     setLoading(true);
     try {
       const res = await api.runCopilot(project.id, cmd, true);
+      setCrawlSteps(res.crawl_steps || []);
       if (res.requires_confirmation && res.diff_items && res.diff_items.length > 0) {
         setPendingCmd(cmd);
         setPendingDiff(res.diff_items);
+        setPendingCrawlPlanId(res.crawl_plan_id ?? null);
         setLastFeedback(res.reply);
       } else {
         setPendingCmd(null);
         setPendingDiff([]);
+        setPendingCrawlPlanId(null);
         setLastFeedback(res.reply);
       }
     } catch (e: unknown) {
       setLastFeedback(e instanceof Error ? e.message : "Gagal memeriksa perintah");
     } finally {
       setLoading(false);
+      setIsScraping(false);
     }
   };
 
@@ -51,9 +61,11 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
     if (!pendingCmd || loading) return;
     setLoading(true);
     try {
-      const res = await api.runCopilot(project.id, pendingCmd, false);
+      const res = await api.runCopilot(project.id, pendingCmd, false, pendingCrawlPlanId || undefined);
       setPendingCmd(null);
       setPendingDiff([]);
+      setPendingCrawlPlanId(null);
+      setCrawlSteps(res.crawl_steps || []);
       setLastFeedback(res.reply);
       onProjectUpdated(res.project, res.reply);
     } catch (e: unknown) {
@@ -122,6 +134,12 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
         </button>
       </form>
 
+      {loading && isScraping && (
+        <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC]">
+          <LiquidWaveSpinner size="sm" />
+        </div>
+      )}
+
       {pendingCmd && pendingDiff.length > 0 && (
         <div className="p-4 rounded-[8px] border border-[#CBD5E1] bg-[#EEF2FF]/60 space-y-2.5 text-[13px]">
           <div className="font-semibold text-[#3B3E95]">
@@ -133,19 +151,48 @@ export function CoPilotSidebar({ project, onProjectUpdated }: Props) {
                 key={idx}
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-1.5"
               >
-                <span className="font-medium">{d.item_name}</span>
+                <div className="min-w-0">
+                  <span className="font-medium block">{d.item_name}</span>
+                  {d.source_url && (
+                    <a
+                      href={d.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11.5px] text-[#3B3E95] hover:underline"
+                    >
+                      <span>Sumber Web Camoufox</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
                 <span className="mono-num text-[12px] text-[#475569]">
                   {d.old_value} -&gt; <strong className="text-[#0F172A]">{d.new_value}</strong>
                 </span>
               </li>
             ))}
           </ul>
+          {crawlSteps.length > 0 && (
+            <details className="text-[12px] text-[#475569] bg-white/80 rounded-[6px] p-2 border border-[#CBD5E1]">
+              <summary className="cursor-pointer font-semibold text-[#3B3E95]">
+                Jejak Camoufox Agent ({crawlSteps.length} langkah)
+              </summary>
+              <ul className="mt-1.5 space-y-1">
+                {crawlSteps.map((st) => (
+                  <li key={st.step}>
+                    <strong>#{st.step}</strong> {st.action} ({st.status}): {st.detail}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => {
                 setPendingCmd(null);
                 setPendingDiff([]);
+                setPendingCrawlPlanId(null);
+                setCrawlSteps([]);
               }}
               className="tiwa-secondary-btn min-h-[36px]"
             >

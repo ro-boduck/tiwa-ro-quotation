@@ -7,11 +7,10 @@ import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import {
-  IDLE_UPLOAD,
   SegmentedRadioGroup,
   TelemetryRail,
   UploadDropzone,
-  UploadFeedback,
+  type UploadedFileItem,
 } from "@/components/projects/NewProjectParts";
 
 const MODULE_STAGES = [
@@ -146,9 +145,11 @@ export default function NewProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [labFilePath, setLabFilePath] = useState<string | null>(null);
-  const [waveFeedback, setWaveFeedback] =
-    useState<UploadFeedback>(IDLE_UPLOAD);
-  const [labFeedback, setLabFeedback] = useState<UploadFeedback>(IDLE_UPLOAD);
+  const [labFilePaths, setLabFilePaths] = useState<string[]>([]);
+  const [waveFiles, setWaveFiles] = useState<UploadedFileItem[]>([]);
+  const [activeWaveFileId, setActiveWaveFileId] = useState<string | null>(null);
+  const [labFiles, setLabFiles] = useState<UploadedFileItem[]>([]);
+  const labFilesRef = useRef<UploadedFileItem[]>([]);
   const [flashWaveSection, setFlashWaveSection] = useState(false);
   const [flashLabSection, setFlashLabSection] = useState(false);
 
@@ -169,10 +170,9 @@ export default function NewProjectPage() {
     }
   };
 
-  const applyWaveData = (
+  const applyWaveParams = (
     p: Record<string, unknown>,
-    fallbackName: string,
-    fileSize: number | null = null
+    labelName: string
   ) => {
     const fFlow = Number(p.feed_flow_m3h || 8);
     const pFlow = Number(p.product_flow_m3h || 4);
@@ -198,21 +198,12 @@ export default function NewProjectPage() {
     setElementsPerPv(elsPerPv);
     setCapacityCmd(capDay);
     triggerSectionFlash("wave");
-
-    const fileName = String(p.uploaded_filename || fallbackName);
-    setWaveFeedback({
-      status: "uploaded",
-      fileName,
-      fileSize,
-      detail: `Membran ${mModel} (${mQty} pcs / ${vessels} PV)`,
-    });
-    showToast(`Data WAVE diterapkan (${capDay} m³/hari)`);
+    showToast(`Data WAVE diterapkan dari ${labelName} (${capDay} m³/hari)`);
   };
 
-  const applyLabData = (
+  const applyLabParams = (
     l: Record<string, unknown>,
-    fallbackName: string,
-    fileSize: number | null = null
+    labelName: string
   ) => {
     if (l.tds_ppm != null) setRawTds(Number(l.tds_ppm));
     if (l.turbidity_ntu != null) setTurbidity(Number(l.turbidity_ntu));
@@ -230,15 +221,37 @@ export default function NewProjectPage() {
     if (l.coliform_cfu != null) setColiform(Number(l.coliform_cfu));
     if (l.lab_image_path) setLabFilePath(String(l.lab_image_path));
     triggerSectionFlash("lab");
+    showToast(`Data Uji Lab diterapkan dari ${labelName}`);
+  };
 
-    const fileName = String(l.uploaded_filename || fallbackName);
-    setLabFeedback({
-      status: "uploaded",
-      fileName,
-      fileSize,
-      detail: `${Number(l.matched_fields_count ?? 0)} parameter terisi`,
-    });
-    showToast(`Data Uji Lab diterapkan dari ${fileName}`);
+  const mergeAndApplyLabItems = (items: UploadedFileItem[]) => {
+    const valid = items.filter(
+      (it) => it.status === "uploaded" && it.parsed
+    );
+    if (valid.length === 0) {
+      setLabFilePath(null);
+      setLabFilePaths([]);
+      return;
+    }
+    const merged: Record<string, unknown> = {};
+    const paths: string[] = [];
+    for (const item of valid) {
+      const src = item.parsed || {};
+      if (item.filePath) paths.push(item.filePath);
+      for (const [k, v] of Object.entries(src)) {
+        if (v !== null && v !== undefined && k !== "source_quotes") {
+          merged[k] = v;
+        }
+      }
+    }
+    if (paths.length > 0) merged.lab_image_path = paths[0];
+    setLabFilePaths(paths);
+    setLabFilePath(paths[0] || null);
+    const label =
+      valid.length === 1
+        ? valid[0].fileName
+        : `${valid.length} file Uji Lab`;
+    applyLabParams(merged, label);
   };
 
   const refreshRules = async () => {
@@ -318,6 +331,17 @@ export default function NewProjectPage() {
     includeDist,
   ]);
 
+  const makeUploadId = (prefix: string) =>
+    `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const formatWaveDetail = (p: Record<string, unknown>) => {
+    const mModel = String(p.membrane_model || "BW30 PRO-400");
+    const mQty = Number(p.membrane_qty || 4);
+    const vessels = Number(p.pv_qty || 1);
+    const capDay = Math.round(Number(p.product_flow_m3h || 4) * 24);
+    return `Membran ${mModel} (${mQty} pcs / ${vessels} PV · ${capDay} m³/hari)`;
+  };
+
   const applySampleWave = async (key: "finns" | "parewa") => {
     setExtracting(true);
     setError(null);
@@ -325,24 +349,47 @@ export default function NewProjectPage() {
       key === "parewa"
         ? "SUMMARY Export Projection Parewa Catering BWRO 6 CMD 2000 ppm.pdf"
         : "SUMMARY export Projection Finns Beach Club VIP Area BWRO 96 CMD 2000 ppm.pdf";
-    setWaveFeedback({
-      status: "processing",
-      fileName: sampleName,
-      fileSize: null,
-      detail: "Membaca debit, recovery, dan membran...",
-    });
+    const tempId = makeUploadId("sample-wave");
+    setWaveFiles([
+      {
+        id: tempId,
+        fileName: sampleName,
+        fileSize: null,
+        status: "processing",
+        detail: "Membaca debit, recovery, dan membran...",
+      },
+    ]);
     try {
       const p = await api.extractSampleWave(key);
-      applyWaveData(p, sampleName);
+      const fileName = String(p.uploaded_filename || sampleName);
+      setWaveFiles([
+        {
+          id: tempId,
+          fileName,
+          fileSize: null,
+          status: "uploaded",
+          detail: formatWaveDetail(p),
+          filePath: p.projection_file_path
+            ? String(p.projection_file_path)
+            : null,
+          matchedFieldsCount: Number(p.matched_fields_count ?? 0),
+          parsed: p,
+        },
+      ]);
+      setActiveWaveFileId(tempId);
+      applyWaveParams(p, fileName);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Gagal memuat sample WAVE";
       setError(msg);
-      setWaveFeedback({
-        status: "error",
-        fileName: sampleName,
-        fileSize: null,
-        detail: msg,
-      });
+      setWaveFiles([
+        {
+          id: tempId,
+          fileName: sampleName,
+          fileSize: null,
+          status: "error",
+          detail: msg,
+        },
+      ]);
     } finally {
       setExtracting(false);
     }
@@ -352,34 +399,65 @@ export default function NewProjectPage() {
     setExtracting(true);
     setError(null);
     const sampleName = "sample_lab_finns.png";
-    setLabFeedback({
-      status: "processing",
-      fileName: sampleName,
-      fileSize: null,
-      detail: "Mengekstrak parameter air baku...",
-    });
+    const tempId = makeUploadId("sample-lab");
+    const processingSample: UploadedFileItem[] = [
+      {
+        id: tempId,
+        fileName: sampleName,
+        fileSize: null,
+        status: "processing",
+        detail: "Mengekstrak parameter air baku...",
+      },
+    ];
+    labFilesRef.current = processingSample;
+    setLabFiles(processingSample);
     try {
       const l = await api.extractSampleLab();
-      if (Number(l.matched_fields_count ?? 0) <= 0) {
-        setLabFeedback({
-          status: "error",
-          fileName: sampleName,
-          fileSize: null,
-          detail: "Tidak ada angka parameter kualitas air yang terbaca.",
-        });
+      const matched = Number(l.matched_fields_count ?? 0);
+      if (matched <= 0) {
+        const errList: UploadedFileItem[] = [
+          {
+            id: tempId,
+            fileName: sampleName,
+            fileSize: null,
+            status: "error",
+            detail: "Tidak ada angka parameter kualitas air yang terbaca.",
+          },
+        ];
+        labFilesRef.current = errList;
+        setLabFiles(errList);
       } else {
-        applyLabData(l, sampleName);
+        const nextItems: UploadedFileItem[] = [
+          {
+            id: tempId,
+            fileName: String(l.uploaded_filename || sampleName),
+            fileSize: null,
+            status: "uploaded",
+            detail: `${matched} parameter terisi`,
+            filePath: l.lab_image_path ? String(l.lab_image_path) : "/media/sample_lab_finns.png",
+            matchedFieldsCount: matched,
+            parsed: l,
+          },
+        ];
+        labFilesRef.current = nextItems;
+        setLabFiles(nextItems);
+        mergeAndApplyLabItems(nextItems);
       }
     } catch (e: unknown) {
       const msg =
         e instanceof Error ? e.message : "Gagal memuat sample Uji Lab";
       setError(msg);
-      setLabFeedback({
-        status: "error",
-        fileName: sampleName,
-        fileSize: null,
-        detail: msg,
-      });
+      const errList: UploadedFileItem[] = [
+        {
+          id: tempId,
+          fileName: sampleName,
+          fileSize: null,
+          status: "error",
+          detail: msg,
+        },
+      ];
+      labFilesRef.current = errList;
+      setLabFiles(errList);
     } finally {
       setExtracting(false);
     }
@@ -392,89 +470,242 @@ export default function NewProjectPage() {
     else if (val === "lab") applySampleLab();
   };
 
-  const handleFileExtract = async (
-    projFile: File | null,
-    labFile: File | null
+  const mapBatchResponse = (
+    batch: Array<{ id: string; file: File }>,
+    results: Array<{
+      uploaded_filename?: string;
+      file_size?: number;
+      projection_file_path?: string | null;
+      lab_image_path?: string | null;
+      matched_fields_count?: number;
+      status?: "uploaded" | "error";
+      error?: string | null;
+      params?: Record<string, unknown> | null;
+    }>,
+    fallbackSingle: Record<string, unknown> | null,
+    pathField: "projection_file_path" | "lab_image_path",
+    defaultErr: string,
+    formatDetail: (params: Record<string, unknown>, count: number) => string
   ) => {
-    if (!projFile && !labFile) return;
+    const normalized =
+      results.length > 0
+        ? results
+        : fallbackSingle
+          ? [
+              {
+                uploaded_filename: String(
+                  fallbackSingle.uploaded_filename || batch[0].file.name
+                ),
+                file_size: batch[0].file.size,
+                [pathField]: fallbackSingle[pathField]
+                  ? String(fallbackSingle[pathField])
+                  : null,
+                matched_fields_count: Number(
+                  fallbackSingle.matched_fields_count ?? 0
+                ),
+                status:
+                  Number(fallbackSingle.matched_fields_count ?? 0) > 0
+                    ? ("uploaded" as const)
+                    : ("error" as const),
+                error:
+                  Number(fallbackSingle.matched_fields_count ?? 0) > 0
+                    ? null
+                    : defaultErr,
+                params: fallbackSingle,
+              },
+            ]
+          : [];
+
+    const byId = new Map<string, UploadedFileItem>();
+    let latestValid: UploadedFileItem | null = null;
+    batch.forEach(({ id, file }, idx) => {
+      const r = normalized[idx];
+      const parsed = r?.params || null;
+      const count = Number(r?.matched_fields_count ?? 0);
+      const ok = Boolean(r && r.status === "uploaded" && parsed && count > 0);
+      const item: UploadedFileItem =
+        ok && parsed
+          ? {
+              id,
+              fileName: r.uploaded_filename || file.name,
+              fileSize: r.file_size ?? file.size,
+              status: "uploaded",
+              detail: formatDetail(parsed, count),
+              filePath: r[pathField] ? String(r[pathField]) : null,
+              matchedFieldsCount: count,
+              parsed,
+            }
+          : {
+              id,
+              fileName: file.name,
+              fileSize: file.size,
+              status: "error",
+              detail: r?.error || defaultErr,
+            };
+      byId.set(id, item);
+      if (item.status === "uploaded") latestValid = item;
+    });
+    return { byId, latestValid };
+  };
+
+  const handleFilesExtract = async (
+    projPicked: File[],
+    labPicked: File[]
+  ) => {
+    if (projPicked.length === 0 && labPicked.length === 0) return;
     setExtracting(true);
     setError(null);
-    if (projFile) {
-      setWaveFeedback({
-        status: "processing",
-        fileName: projFile.name,
-        fileSize: projFile.size,
-        detail: "Mengekstrak parameter WAVE...",
-      });
+
+    const projBatch = projPicked.map((f) => ({
+      id: makeUploadId("wave"),
+      file: f,
+    }));
+    const labBatch = labPicked.map((f) => ({
+      id: makeUploadId("lab"),
+      file: f,
+    }));
+
+    if (projBatch.length > 0) {
+      setWaveFiles((prev) => [
+        ...prev,
+        ...projBatch.map(({ id, file }) => ({
+          id,
+          fileName: file.name,
+          fileSize: file.size,
+          status: "processing" as const,
+          detail: "Mengekstrak parameter WAVE...",
+        })),
+      ]);
     }
-    if (labFile) {
-      setLabFeedback({
-        status: "processing",
-        fileName: labFile.name,
-        fileSize: labFile.size,
-        detail: "Mengekstrak parameter lab air...",
-      });
+    if (labBatch.length > 0) {
+      const queuedLabs: UploadedFileItem[] = [
+        ...labFilesRef.current,
+        ...labBatch.map(({ id, file }) => ({
+          id,
+          fileName: file.name,
+          fileSize: file.size,
+          status: "processing" as const,
+          detail: "Mengekstrak parameter lab air...",
+        })),
+      ];
+      labFilesRef.current = queuedLabs;
+      setLabFiles(queuedLabs);
     }
+
     try {
       const fd = new FormData();
-      if (projFile) fd.append("projection_file", projFile);
-      if (labFile) fd.append("lab_file", labFile);
+      for (const { file } of projBatch) {
+        fd.append("projection_files", file);
+      }
+      for (const { file } of labBatch) {
+        fd.append("lab_files", file);
+      }
       const res = await api.extractDocuments(fd);
-      if (projFile) {
-        const p = res.projection_params;
-        if (!p || Number(p.matched_fields_count ?? 0) <= 0) {
-          const msg =
-            "Tidak ditemukan parameter DuPont WAVE (.pdf / .xlsx) di file ini.";
-          setWaveFeedback({
-            status: "error",
-            fileName: projFile.name,
-            fileSize: projFile.size,
-            detail: msg,
-          });
-          setError(`${projFile.name}: ${msg}`);
+
+      if (projBatch.length > 0) {
+        const { byId, latestValid } = mapBatchResponse(
+          projBatch,
+          res.projection_files || [],
+          res.projection_params,
+          "projection_file_path",
+          "Tidak ditemukan parameter DuPont WAVE (.pdf / .xlsx) di file ini.",
+          (p) => formatWaveDetail(p)
+        );
+        setWaveFiles((prev) => prev.map((it) => byId.get(it.id) || it));
+        if (latestValid) {
+          const pickedValid = latestValid as UploadedFileItem;
+          setActiveWaveFileId(pickedValid.id);
+          if (pickedValid.parsed) {
+            applyWaveParams(pickedValid.parsed, pickedValid.fileName);
+          }
         } else {
-          applyWaveData(p, projFile.name, projFile.size);
+          setError(
+            "Tidak ada file Summary WAVE yang berhasil diekstrak dari batch ini."
+          );
         }
       }
-      if (labFile) {
-        const l = res.lab_params;
-        if (!l || Number(l.matched_fields_count ?? 0) <= 0) {
-          const msg =
-            "Tidak ada parameter kualitas air yang terbaca; isi manual di bawah.";
-          setLabFeedback({
-            status: "error",
-            fileName: labFile.name,
-            fileSize: labFile.size,
-            detail: msg,
-          });
-          setError(`${labFile.name}: ${msg}`);
+
+      if (labBatch.length > 0) {
+        const { byId, latestValid } = mapBatchResponse(
+          labBatch,
+          res.lab_files || [],
+          res.lab_params,
+          "lab_image_path",
+          "Tidak ada parameter kualitas air yang terbaca; isi manual di bawah.",
+          (_l, count) => `${count} parameter terisi`
+        );
+        const nextLabItems = labFilesRef.current.map(
+          (it) => byId.get(it.id) || it
+        );
+        labFilesRef.current = nextLabItems;
+        setLabFiles(nextLabItems);
+        if (latestValid) {
+          mergeAndApplyLabItems(nextLabItems);
         } else {
-          applyLabData(l, labFile.name, labFile.size);
+          setError(
+            "Tidak ada parameter kualitas air yang terbaca dari file Uji Lab."
+          );
         }
       }
     } catch (e: unknown) {
       const msg =
         e instanceof Error ? e.message : "Gagal mengekstrak dokumen";
       setError(msg);
-      if (projFile) {
-        setWaveFeedback({
-          status: "error",
-          fileName: projFile.name,
-          fileSize: projFile.size,
-          detail: msg,
-        });
+      if (projBatch.length > 0) {
+        const failedIds = new Set(projBatch.map((b) => b.id));
+        setWaveFiles((prev) =>
+          prev.map((it) =>
+            failedIds.has(it.id)
+              ? { ...it, status: "error", detail: msg }
+              : it
+          )
+        );
       }
-      if (labFile) {
-        setLabFeedback({
-          status: "error",
-          fileName: labFile.name,
-          fileSize: labFile.size,
-          detail: msg,
-        });
+      if (labBatch.length > 0) {
+        const failedIds = new Set(labBatch.map((b) => b.id));
+        const nextErrLabs = labFilesRef.current.map((it) =>
+          failedIds.has(it.id)
+            ? { ...it, status: "error" as const, detail: msg }
+            : it
+        );
+        labFilesRef.current = nextErrLabs;
+        setLabFiles(nextErrLabs);
       }
     } finally {
       setExtracting(false);
     }
+  };
+
+  const handleSelectActiveWave = (id: string) => {
+    const target = waveFiles.find(
+      (it) => it.id === id && it.status === "uploaded" && it.parsed
+    );
+    if (!target || !target.parsed) return;
+    setActiveWaveFileId(target.id);
+    applyWaveParams(target.parsed, target.fileName);
+  };
+
+  const handleRemoveWaveFile = (id: string) => {
+    const remaining = waveFiles.filter((it) => it.id !== id);
+    setWaveFiles(remaining);
+    if (activeWaveFileId === id) {
+      const fallback = [...remaining]
+        .reverse()
+        .find((it) => it.status === "uploaded" && it.parsed);
+      if (fallback && fallback.parsed) {
+        setActiveWaveFileId(fallback.id);
+        applyWaveParams(fallback.parsed, fallback.fileName);
+      } else {
+        setActiveWaveFileId(null);
+      }
+    }
+  };
+
+  const handleRemoveLabFile = (id: string) => {
+    const remaining = labFilesRef.current.filter((it) => it.id !== id);
+    labFilesRef.current = remaining;
+    setLabFiles(remaining);
+    mergeAndApplyLabItems(remaining);
   };
 
   const handleAnalyzeBrief = async () => {
@@ -579,6 +810,7 @@ export default function NewProjectPage() {
           manganese_ppm: manganesePpm,
           coliform_cfu: coliform,
           lab_image_path: labFilePath,
+          lab_image_paths: labFilePaths,
         },
         projection_params_json: {
           feed_flow_m3h: feedFlow,
@@ -591,6 +823,9 @@ export default function NewProjectPage() {
           membrane_qty: membraneQty,
           pv_qty: pvQty,
           elements_per_pv: elementsPerPv,
+          projection_file_paths: waveFiles
+            .filter((it) => it.status === "uploaded" && it.filePath)
+            .map((it) => String(it.filePath)),
         },
         field_notes_json: {
           power_supply: powerSupply,
@@ -835,9 +1070,16 @@ export default function NewProjectPage() {
                 title="Summary WAVE"
                 description="Debit, recovery, tekanan, dan membran"
                 hint=".pdf, .xlsx, .xlsm"
-                feedback={waveFeedback}
-                onFileSelected={(f) => handleFileExtract(f, null)}
-                onClear={() => setWaveFeedback(IDLE_UPLOAD)}
+                items={waveFiles}
+                activeItemId={activeWaveFileId}
+                allowSelectActive
+                onFilesSelected={(files) => handleFilesExtract(files, [])}
+                onSelectActive={handleSelectActiveWave}
+                onRemoveItem={handleRemoveWaveFile}
+                onClearAll={() => {
+                  setWaveFiles([]);
+                  setActiveWaveFileId(null);
+                }}
               />
               <UploadDropzone
                 inputId="lab-upload-input"
@@ -846,9 +1088,15 @@ export default function NewProjectPage() {
                 title="Hasil Uji Lab Air"
                 description="TDS, turbidity, klorin, pH, besi, dan mangan"
                 hint=".pdf, .png, .jpg"
-                feedback={labFeedback}
-                onFileSelected={(f) => handleFileExtract(null, f)}
-                onClear={() => setLabFeedback(IDLE_UPLOAD)}
+                items={labFiles}
+                onFilesSelected={(files) => handleFilesExtract([], files)}
+                onRemoveItem={handleRemoveLabFile}
+                onClearAll={() => {
+                  labFilesRef.current = [];
+                  setLabFiles([]);
+                  setLabFilePath(null);
+                  setLabFilePaths([]);
+                }}
               />
             </div>
           </section>

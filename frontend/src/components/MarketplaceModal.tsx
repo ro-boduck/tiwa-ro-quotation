@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Search, X } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, ExternalLink, Loader2, Search, X } from "lucide-react";
 import { api, formatRp } from "@/lib/api";
 import { MarketplaceSearchResponse, ProjectBomItem } from "@/lib/types";
+import LiquidWaveSpinner from "@/components/ui/spinner-10";
 
 interface Props {
   bomItem: ProjectBomItem;
@@ -15,6 +16,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
   const [query, setQuery] = useState(bomItem.item_name);
   const [relaxQuery, setRelaxQuery] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [crawling, setCrawling] = useState(false);
   const [result, setResult] = useState<MarketplaceSearchResponse | null>(null);
   const [shippingCost, setShippingCost] = useState<number>(bomItem.shipping_cost || 0);
   const [saveCatalog, setSaveCatalog] = useState(false);
@@ -33,6 +35,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
 
   const runSearch = async (relax = relaxQuery) => {
     setLoading(true);
+    setCrawling(false);
     setError(null);
     try {
       const data = await api.searchMarketplace({
@@ -45,6 +48,26 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
       setError(e instanceof Error ? e.message : "Gagal mencari harga komponen");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const runCamoufoxCrawl = async () => {
+    setLoading(true);
+    setCrawling(true);
+    setError(null);
+    try {
+      const data = await api.crawlMarketplace({
+        query,
+        bom_item_id: bomItem.id,
+        specs_context: bomItem.specs_note || bomItem.category_name,
+        source_preference: "auto",
+      });
+      setResult(data);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Gagal menjalankan AI Webscrape Camoufox");
+    } finally {
+      setLoading(false);
+      setCrawling(false);
     }
   };
 
@@ -118,11 +141,24 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             />
             <button
               type="button"
-              onClick={() => runSearch(false)}
-              disabled={loading}
+              onClick={runCamoufoxCrawl}
+              disabled={loading || !query.trim()}
               className="tiwa-primary-btn min-h-[40px]"
             >
-              {loading ? (
+              {crawling ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Bot className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>AI Webscrape (Camoufox)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => runSearch(false)}
+              disabled={loading}
+              className="tiwa-secondary-btn min-h-[40px]"
+            >
+              {loading && !crawling ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -179,8 +215,14 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             </div>
           )}
 
-          {loading && !result && (
-            <div className="py-6 text-center text-[13px] text-[#475569] flex items-center justify-center gap-2">
+          {loading && crawling && (
+            <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC]">
+              <LiquidWaveSpinner size="md" />
+            </div>
+          )}
+
+          {loading && !crawling && (
+            <div className="py-5 text-center text-[13px] text-[#475569] flex items-center justify-center gap-2 bg-[#F8FAFC] rounded-[8px] border border-[#E2E8F0]">
               <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
               <span>Mencari kandidat harga dari katalog dan marketplace...</span>
             </div>
@@ -200,6 +242,30 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 </span>
               </div>
 
+              {result.agent_summary && (
+                <div className="p-3 rounded-[8px] bg-[#EEF2FF] text-[#1E3A8A] text-[12.5px] font-medium">
+                  {result.agent_summary}
+                </div>
+              )}
+
+              {result.crawl_steps && result.crawl_steps.length > 0 && (
+                <details className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[12px]">
+                  <summary className="cursor-pointer font-semibold text-[#0F172A]">
+                    Jejak Navigasi Camoufox LLM ({result.crawl_steps.length} langkah)
+                  </summary>
+                  <ul className="mt-2 space-y-1 text-[#475569]">
+                    {result.crawl_steps.map((st) => (
+                      <li key={st.step} className="flex flex-wrap gap-1.5">
+                        <span className="mono-num font-semibold text-[#3B3E95]">#{st.step}</span>
+                        <span className="font-medium text-[#0F172A]">{st.action}</span>
+                        <span className="truncate max-w-[280px] text-[#64748B]">({st.target})</span>
+                        <span>— {st.status}: {st.detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
               <div className="space-y-2.5">
                 {result.candidates.map((cand, idx) => (
                   <div
@@ -209,7 +275,17 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                     }`}
                   >
                     <div className="space-y-1">
-                      <div className="font-semibold text-[13.5px] text-[#0F172A]">{cand.title}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[13.5px] text-[#0F172A]">{cand.title}</span>
+                        {cand.source_method === "CAMOUFOX_LLM" && (
+                          <span className="status-pill is-approved text-[10.5px] py-0.5 px-2">
+                            CAMOUFOX AI
+                          </span>
+                        )}
+                      </div>
+                      {cand.specs_summary && (
+                        <div className="text-[12px] text-[#475569]">{cand.specs_summary}</div>
+                      )}
                       <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#64748B]">
                         <span>Toko: {cand.store_name}</span>
                         <span>Lokasi: {cand.location}</span>

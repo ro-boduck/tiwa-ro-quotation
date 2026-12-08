@@ -32,6 +32,8 @@ class LabParamsSchema(BaseModel):
     sample_source_name: str | None = None
     lab_name: str | None = None
     lab_image_path: str | None = None
+    lab_image_paths: list[str] | None = None
+    uploaded_filenames: list[str] | None = None
 
 
 class ProjectionParamsSchema(BaseModel):
@@ -50,6 +52,8 @@ class ProjectionParamsSchema(BaseModel):
     sdsi: float = 0.0
     specific_energy_kwh_m3: float | None = None
     projection_file_path: str | None = None
+    projection_file_paths: list[str] | None = None
+    uploaded_filenames: list[str] | None = None
 
 
 class FieldNotesSchema(BaseModel):
@@ -278,6 +282,14 @@ class ProjectListOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class CrawlTraceStep(BaseModel):
+    step: int
+    action: str
+    target: str
+    status: str
+    detail: str = ""
+
+
 class MarketplaceCandidate(BaseModel):
     title: str
     price: float
@@ -291,6 +303,8 @@ class MarketplaceCandidate(BaseModel):
     decision_confidence: float | None = None
     relevance_score: float = 0.0
     is_reference_only: bool = True
+    specs_summary: str | None = None
+    source_method: str = "SERPER"
 
 
 class MarketplaceSearchRequest(BaseModel):
@@ -301,12 +315,23 @@ class MarketplaceSearchRequest(BaseModel):
     relax_query: bool = False
 
 
+class MarketplaceCrawlRequest(BaseModel):
+    query: str
+    bom_item_id: int | None = None
+    specs_context: str | None = None
+    source_preference: Literal["auto", "marketplace", "general"] = "auto"
+    max_steps: int | None = None
+
+
 class MarketplaceSearchResponse(BaseModel):
     query_used: str
     tier_used: int
     from_cache: bool
     candidates: list[MarketplaceCandidate]
     or_equal_substitutes: list[MasterItemOut] = Field(default_factory=list)
+    crawl_steps: list[CrawlTraceStep] = Field(default_factory=list)
+    agent_summary: str | None = None
+    blocked_domains: list[str] = Field(default_factory=list)
 
 
 class ApplyPriceCandidateRequest(BaseModel):
@@ -322,6 +347,8 @@ class ApplyPriceCandidateRequest(BaseModel):
 class CoPilotRequest(BaseModel):
     instruction: str
     dry_run: bool = False
+    crawl_plan_id: str | None = None
+    allow_webscrape: bool = True
 
 
 class CoPilotResponse(BaseModel):
@@ -329,6 +356,9 @@ class CoPilotResponse(BaseModel):
     actions_applied: list[str]
     diff_items: list[dict[str, Any]] = Field(default_factory=list)
     requires_confirmation: bool = False
+    crawl_plan_id: str | None = None
+    crawl_steps: list[CrawlTraceStep] = Field(default_factory=list)
+    web_candidates: list[MarketplaceCandidate] = Field(default_factory=list)
     project: ProjectOut
 
 
@@ -356,6 +386,11 @@ class SettingsUpdate(BaseModel):
     min_gross_margin_pct: float | None = None
     price_max_age_days: int | None = None
     allow_external_llm_client_pii: bool | None = None
+    camoufox_enabled: bool | None = None
+    camoufox_max_steps: int | None = None
+    camoufox_timeout_seconds: int | None = None
+    camoufox_headless: bool | None = None
+    camoufox_block_images: bool | None = None
 
 
 class LoginRequest(BaseModel):

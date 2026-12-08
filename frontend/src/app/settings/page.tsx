@@ -34,6 +34,10 @@ export default function SettingsPage() {
   const [quoteValidityDays, setQuoteValidityDays] = useState(30);
   const [minMarginPct, setMinMarginPct] = useState(25);
   const [allowExternalPii, setAllowExternalPii] = useState(false);
+  const [camoufoxEnabled, setCamoufoxEnabled] = useState(true);
+  const [camoufoxMaxSteps, setCamoufoxMaxSteps] = useState(6);
+  const [camoufoxTimeout, setCamoufoxTimeout] = useState(75);
+  const [camoufoxBlockImages, setCamoufoxBlockImages] = useState(true);
   const [savedMsg, setSavedMsg] = useState(false);
 
   const loadSettings = () => {
@@ -59,6 +63,10 @@ export default function SettingsPage() {
         setQuoteValidityDays(s.quote_validity_days ?? 30);
         setMinMarginPct(s.min_gross_margin_pct ?? 25);
         setAllowExternalPii(Boolean(s.allow_external_llm_client_pii));
+        setCamoufoxEnabled(s.camoufox_enabled ?? true);
+        setCamoufoxMaxSteps(s.camoufox_max_steps ?? 6);
+        setCamoufoxTimeout(s.camoufox_timeout_seconds ?? 75);
+        setCamoufoxBlockImages(s.camoufox_block_images ?? true);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Gagal memuat pengaturan"))
       .finally(() => setLoading(false));
@@ -100,6 +108,10 @@ export default function SettingsPage() {
         quote_validity_days: quoteValidityDays,
         min_gross_margin_pct: minMarginPct,
         allow_external_llm_client_pii: allowExternalPii,
+        camoufox_enabled: camoufoxEnabled,
+        camoufox_max_steps: camoufoxMaxSteps,
+        camoufox_timeout_seconds: camoufoxTimeout,
+        camoufox_block_images: camoufoxBlockImages,
       });
       setSettings(updated);
       setGeminiKey("__KEEP__");
@@ -490,6 +502,66 @@ export default function SettingsPage() {
                   />
                   <span>Izinkan pengiriman identitas klien (PII) ke provider LLM eksternal (nonaktifkan untuk anonimisasi)</span>
                 </label>
+              </div>
+            </section>
+
+            {/* Card 3: Camoufox Webscrape Agent */}
+            <section className="tiwa-card space-y-5">
+              <div className="tiwa-card-head">
+                <h2 className="tiwa-card-title">Camoufox Webscrape Agent (LLM Controller)</h2>
+                <span className="text-[12.5px] text-[#64748B]">Stealth browser untuk pencarian komponen non-katalog</span>
+              </div>
+
+              <div className="flex flex-wrap gap-6">
+                <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#0F172A]">
+                  <input
+                    type="checkbox"
+                    checked={camoufoxEnabled}
+                    onChange={(e) => setCamoufoxEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#3B3E95]"
+                  />
+                  <span>Aktifkan AI Webscrape Camoufox</span>
+                </label>
+                <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#0F172A]">
+                  <input
+                    type="checkbox"
+                    checked={camoufoxBlockImages}
+                    onChange={(e) => setCamoufoxBlockImages(e.target.checked)}
+                    className="w-4 h-4 accent-[#3B3E95]"
+                  />
+                  <span>Blokir gambar saat crawl (Hemat RAM &amp; lebih cepat)</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="camoufox-max-steps" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                    Maksimum Langkah Navigasi LLM per Crawl
+                  </label>
+                  <input
+                    id="camoufox-max-steps"
+                    type="number"
+                    min={2}
+                    max={10}
+                    value={camoufoxMaxSteps}
+                    onChange={(e) => setCamoufoxMaxSteps(Number(e.target.value || 6))}
+                    className="tiwa-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="camoufox-timeout" className="block text-[12.5px] font-medium text-[#475569] mb-1">
+                    Batas Timeout Sesi Crawl (Detik)
+                  </label>
+                  <input
+                    id="camoufox-timeout"
+                    type="number"
+                    min={15}
+                    max={180}
+                    value={camoufoxTimeout}
+                    onChange={(e) => setCamoufoxTimeout(Number(e.target.value || 75))}
+                    className="tiwa-input"
+                  />
+                </div>
               </div>
             </section>
           </>

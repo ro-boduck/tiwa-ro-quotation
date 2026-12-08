@@ -1,8 +1,15 @@
 FROM python:3.11-slim
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates xvfb libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 \
+    libxcb-shm0 libxcomposite1 libxcursor1 libxdamage1 libxfixes3 \
+    libxi6 libxrandr2 libxtst6 libpci3 libnss3 libxss1 zstd \
+    && (apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2) \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt && python -m camoufox fetch
 COPY . .
 
 EXPOSE 8000

@@ -6,6 +6,8 @@ import {
   CategoryBlock,
   ConsistencyReport,
   CoPilotDiffItem,
+  CrawlTraceStep,
+  ExtractDocumentsResponse,
   MarketplaceSearchResponse,
   MasterItem,
   Project,
@@ -133,10 +135,10 @@ export const api = {
   deleteProject: (id: number) =>
     req<{ status: string }>(`/api/projects/${id}`, { method: "DELETE" }),
   extractDocuments: (formData: FormData) =>
-    req<{ projection_params: Record<string, unknown> | null; lab_params: Record<string, unknown> | null }>(
-      "/api/projects/extract-documents",
-      { method: "POST", body: formData }
-    ),
+    req<ExtractDocumentsResponse>("/api/projects/extract-documents", {
+      method: "POST",
+      body: formData,
+    }),
   extractSampleWave: (sampleKey: "finns" | "parewa") =>
     req<Record<string, unknown>>(`/api/projects/sample-wave/${sampleKey}`),
   extractSampleLab: () => req<Record<string, unknown>>("/api/projects/sample-lab"),
@@ -181,16 +183,23 @@ export const api = {
     req<Project>(`/api/projects/${projectId}/bom/${bomId}`, { method: "DELETE" }),
   regenerateBom: (projectId: number) =>
     req<Project>(`/api/projects/${projectId}/regenerate-bom`, { method: "POST" }),
-  runCopilot: (projectId: number, instruction: string, dryRun = false) =>
+  runCopilot: (projectId: number, instruction: string, dryRun = false, crawlPlanId?: string) =>
     req<{
       reply: string;
       actions_applied: string[];
       diff_items?: CoPilotDiffItem[];
       requires_confirmation?: boolean;
+      crawl_plan_id?: string | null;
+      crawl_steps?: CrawlTraceStep[];
+      web_candidates?: MarketplaceSearchResponse["candidates"];
       project: Project;
     }>(`/api/projects/${projectId}/copilot`, {
       method: "POST",
-      body: JSON.stringify({ instruction, dry_run: dryRun }),
+      body: JSON.stringify({
+        instruction,
+        dry_run: dryRun,
+        ...(crawlPlanId ? { crawl_plan_id: crawlPlanId } : {}),
+      }),
     }),
   approveProject: (projectId: number) =>
     req<Project>(`/api/projects/${projectId}/approve`, { method: "POST" }),
@@ -202,6 +211,17 @@ export const api = {
     relax_query?: boolean;
   }) =>
     req<MarketplaceSearchResponse>("/api/pricing/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  crawlMarketplace: (payload: {
+    query: string;
+    bom_item_id?: number;
+    specs_context?: string;
+    source_preference?: "auto" | "marketplace" | "general";
+    max_steps?: number;
+  }) =>
+    req<MarketplaceSearchResponse>("/api/pricing/crawl", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

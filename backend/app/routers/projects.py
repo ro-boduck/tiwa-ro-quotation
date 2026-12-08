@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -30,9 +31,10 @@ from app.schemas import (
 )
 from app.services.calculator import calculate_project_summary, compute_line_total
 from app.services.consistency_checker import run_consistency_audit
-from app.services.copilot import execute_copilot_instruction
+from app.services.copilot import execute_copilot_instruction_with_crawl
 from app.services.decision_engine import evaluate_process_rules, generate_recommended_bom
 from app.services.extractor_llm import (
+    LAB_NUMERIC_KEYS,
     extract_lab_certificate,
     generate_technical_narrative,
     parse_project_brief,
@@ -128,48 +130,194 @@ def list_projects(
     return db.query(Project).order_by(Project.updated_at.desc(), Project.id.desc()).all()
 
 
+async def _process_projection_upload(upload: UploadFile) -> dict[str, Any]:
+    raw_name = Path(upload.filename or "projection.pdf").name
+    raw_bytes = await upload.read()
+    ext = _validate_upload_bytes(raw_name, raw_bytes)
+    safe_name = f"proj_{uuid.uuid4().hex[:12]}{ext}"
+    dst = UPLOADS_DIR / safe_name
+    dst.write_bytes(raw_bytes)
+    parsed = await asyncio.to_thread(parse_projection_file, dst)
+    parsed["projection_file_path"] = f"/uploads/{safe_name}"
+    parsed["uploaded_filename"] = raw_name
+    matched = int(parsed.get("matched_fields_count") or 0)
+    return {
+        "uploaded_filename": raw_name,
+        "file_size": len(raw_bytes),
+        "projection_file_path": f"/uploads/{safe_name}",
+        "matched_fields_count": matched,
+        "status": "uploaded" if matched > 0 else "error",
+        "error": (
+            None
+            if matched > 0
+            else "Tidak ditemukan parameter DuPont WAVE (.pdf / .xlsx) di file ini."
+        ),
+        "params": parsed,
+    }
+
+
+async def _process_lab_upload(upload: UploadFile) -> dict[str, Any]:
+    raw_name = Path(upload.filename or "lab_result.pdf").name
+    raw_bytes = await upload.read()
+    ext = _validate_upload_bytes(raw_name, raw_bytes)
+    safe_name = f"lab_{uuid.uuid4().hex[:12]}{ext}"
+    dst = UPLOADS_DIR / safe_name
+    dst.write_bytes(raw_bytes)
+    parsed_lab = await extract_lab_certificate(dst)
+    parsed_lab["lab_image_path"] = f"/uploads/{safe_name}"
+    parsed_lab["uploaded_filename"] = raw_name
+    matched = int(parsed_lab.get("matched_fields_count") or 0)
+    return {
+        "uploaded_filename": raw_name,
+        "file_size": len(raw_bytes),
+        "lab_image_path": f"/uploads/{safe_name}",
+        "matched_fields_count": matched,
+        "status": "uploaded" if matched > 0 else "error",
+        "error": (
+            None
+            if matched > 0
+            else "Tidak ada parameter kualitas air yang terbaca; isi manual di bawah."
+        ),
+        "params": parsed_lab,
+    }
+
+
+def _merge_lab_params(valid_lab_items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if not valid_lab_items:
+        return None
+    merged: dict[str, Any] = {}
+    merged_quotes: dict[str, Any] = {}
+    paths: list[str] = []
+    filenames: list[str] = []
+    for item in valid_lab_items:
+        p = item.get("params") or {}
+        if item.get("lab_image_path"):
+            paths.append(str(item["lab_image_path"]))
+        if item.get("uploaded_filename"):
+            filenames.append(str(item["uploaded_filename"]))
+        for k in LAB_NUMERIC_KEYS:
+            if p.get(k) is not None:
+                merged[k] = p[k]
+        for meta_k in ("source_water_type", "sample_source_name", "lab_name", "extractor_mode"):
+            if p.get(meta_k):
+                merged[meta_k] = p[meta_k]
+        if isinstance(p.get("source_quotes"), dict):
+            merged_quotes.update(p["source_quotes"])
+    merged["source_quotes"] = merged_quotes
+    merged["lab_image_path"] = paths[0] if paths else None
+    merged["lab_image_paths"] = paths
+    merged["uploaded_filenames"] = filenames
+    merged["uploaded_filename"] = (
+        filenames[0] if len(filenames) == 1 else ", ".join(filenames)
+    )
+    merged["matched_fields_count"] = sum(
+        1 for k in LAB_NUMERIC_KEYS if merged.get(k) is not None
+    )
+    return merged
+
+
+async def _run_upload_safely(
+    processor: Any,
+    upload: UploadFile,
+    *,
+    path_key: str,
+    err_prefix: str,
+    single: bool,
+) -> dict[str, Any]:
+    fname = Path(upload.filename or "upload.pdf").name
+    try:
+        return await processor(upload)
+    except HTTPException as exc:
+        if single:
+            raise
+        return {
+            "uploaded_filename": fname,
+            "file_size": 0,
+            path_key: None,
+            "matched_fields_count": 0,
+            "status": "error",
+            "error": str(exc.detail),
+            "params": None,
+        }
+    except Exception as exc:
+        if single:
+            raise HTTPException(status_code=400, detail=f"{err_prefix} ({fname}): {exc}") from exc
+        return {
+            "uploaded_filename": fname,
+            "file_size": 0,
+            path_key: None,
+            "matched_fields_count": 0,
+            "status": "error",
+            "error": f"{err_prefix}: {exc}",
+            "params": None,
+        }
+
+
 @router.post("/extract-documents")
 async def extract_documents(
-    projection_file: UploadFile | None = File(None),
-    lab_file: UploadFile | None = File(None),
+    projection_file: list[UploadFile] | None = File(None),
+    projection_files: list[UploadFile] | None = File(None),
+    lab_file: list[UploadFile] | None = File(None),
+    lab_files: list[UploadFile] | None = File(None),
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Extract WAVE Projection PDF/XLSX and Lab Water Certificate securely (size & magic-byte checked)."""
-    result: dict[str, Any] = {"projection_params": None, "lab_params": None}
+    """Extract one or multiple WAVE Projection (PDF/XLSX) and Lab Water Certificates (PDF/IMG) concurrently."""
+    raw_proj = [f for f in (*(projection_file or ()), *(projection_files or ())) if f and f.filename]
+    raw_lab = [f for f in (*(lab_file or ()), *(lab_files or ())) if f and f.filename]
 
-    if projection_file and projection_file.filename:
-        raw_bytes = await projection_file.read()
-        ext = _validate_upload_bytes(projection_file.filename, raw_bytes)
-        safe_name = f"proj_{uuid.uuid4().hex[:12]}{ext}"
-        dst = UPLOADS_DIR / safe_name
-        dst.write_bytes(raw_bytes)
-        try:
-            parsed = parse_projection_file(dst)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Gagal membaca dokumen WAVE ({projection_file.filename}): {exc}",
-            ) from exc
-        parsed["projection_file_path"] = f"/uploads/{safe_name}"
-        parsed["uploaded_filename"] = Path(projection_file.filename).name
-        result["projection_params"] = parsed
+    result: dict[str, Any] = {
+        "projection_params": None,
+        "lab_params": None,
+        "projection_files": [],
+        "lab_files": [],
+    }
 
-    if lab_file and lab_file.filename:
-        raw_bytes = await lab_file.read()
-        ext = _validate_upload_bytes(lab_file.filename, raw_bytes)
-        safe_name = f"lab_{uuid.uuid4().hex[:12]}{ext}"
-        dst = UPLOADS_DIR / safe_name
-        dst.write_bytes(raw_bytes)
-        try:
-            parsed_lab = await extract_lab_certificate(dst)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Gagal membaca dokumen Uji Lab ({lab_file.filename}): {exc}",
-            ) from exc
-        parsed_lab["lab_image_path"] = f"/uploads/{safe_name}"
-        parsed_lab["uploaded_filename"] = Path(lab_file.filename).name
-        result["lab_params"] = parsed_lab
+    proj_coros = [
+        _run_upload_safely(
+            _process_projection_upload,
+            f,
+            path_key="projection_file_path",
+            err_prefix="Gagal membaca dokumen WAVE",
+            single=len(raw_proj) == 1,
+        )
+        for f in raw_proj
+    ]
+    lab_coros = [
+        _run_upload_safely(
+            _process_lab_upload,
+            f,
+            path_key="lab_image_path",
+            err_prefix="Gagal membaca dokumen Uji Lab",
+            single=len(raw_lab) == 1,
+        )
+        for f in raw_lab
+    ]
+    proj_results, lab_results = await asyncio.gather(
+        asyncio.gather(*proj_coros),
+        asyncio.gather(*lab_coros),
+    )
+
+    result["projection_files"] = list(proj_results)
+    result["lab_files"] = list(lab_results)
+
+    valid_proj = [r for r in proj_results if r.get("status") == "uploaded" and r.get("params")]
+    if valid_proj:
+        primary_proj = dict(valid_proj[-1]["params"])
+        primary_proj["projection_file_paths"] = [
+            str(r["projection_file_path"]) for r in valid_proj if r.get("projection_file_path")
+        ]
+        primary_proj["uploaded_filenames"] = [
+            str(r["uploaded_filename"]) for r in valid_proj if r.get("uploaded_filename")
+        ]
+        result["projection_params"] = primary_proj
+    elif len(proj_results) == 1 and proj_results[0].get("params") is not None:
+        result["projection_params"] = proj_results[0]["params"]
+
+    valid_lab = [r for r in lab_results if r.get("status") == "uploaded" and r.get("params")]
+    if valid_lab:
+        result["lab_params"] = _merge_lab_params(valid_lab)
+    elif len(lab_results) == 1 and lab_results[0].get("params") is not None:
+        result["lab_params"] = lab_results[0]["params"]
 
     return result
 
@@ -428,23 +576,31 @@ async def run_copilot(
     p = db.query(Project).filter(Project.id == project_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
-    reply, actions, diff_items = await execute_copilot_instruction(
-        db, p, payload.instruction, dry_run=payload.dry_run
+    cp_res = await execute_copilot_instruction_with_crawl(
+        db,
+        p,
+        payload.instruction,
+        dry_run=payload.dry_run,
+        crawl_plan_id=payload.crawl_plan_id,
+        allow_webscrape=payload.allow_webscrape,
     )
-    if not payload.dry_run and actions:
+    if not payload.dry_run and cp_res.actions:
         log_audit(
             db,
             user=user,
             action="COPILOT_MUTATE",
             project_id=p.id,
-            detail={"instruction": payload.instruction[:180], "actions": actions},
+            detail={"instruction": payload.instruction[:180], "actions": cp_res.actions},
         )
         db.commit()
     return CoPilotResponse(
-        reply=reply,
-        actions_applied=actions,
-        diff_items=diff_items,
-        requires_confirmation=bool(payload.dry_run and diff_items),
+        reply=cp_res.reply,
+        actions_applied=cp_res.actions,
+        diff_items=cp_res.diff_items,
+        requires_confirmation=bool(payload.dry_run and cp_res.diff_items),
+        crawl_plan_id=cp_res.crawl_plan_id,
+        crawl_steps=cp_res.crawl_steps,
+        web_candidates=cp_res.web_candidates,
         project=_serialize_project(p),
     )
 

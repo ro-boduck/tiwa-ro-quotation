@@ -99,6 +99,11 @@ class RuntimeSettings(BaseModel):
     price_max_age_days: int = 60
     max_upload_size_mb: int = 15
     allow_external_llm_client_pii: bool = False
+    camoufox_enabled: bool = os.getenv("CAMOUFOX_ENABLED", "true").lower() == "true"
+    camoufox_max_steps: int = int(os.getenv("CAMOUFOX_MAX_STEPS", "6"))
+    camoufox_timeout_seconds: int = int(os.getenv("CAMOUFOX_TIMEOUT_SECONDS", "75"))
+    camoufox_headless: bool = os.getenv("CAMOUFOX_HEADLESS", "true").lower() == "true"
+    camoufox_block_images: bool = os.getenv("CAMOUFOX_BLOCK_IMAGES", "true").lower() == "true"
 
 
 def load_settings() -> RuntimeSettings:

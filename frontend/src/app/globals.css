@@ -33,6 +33,25 @@
 
   --header-h: 64px;
   --sidebar-w: 224px;
+
+  /* ObsidianUI semantic tokens aligned with TiWA design palette */
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --primary: #3b3e95;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #eef2ff;
+  --accent-foreground: #3b3e95;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #768396;
+  --ring: #4f6bed;
 }
 
 @layer base {

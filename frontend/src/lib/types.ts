@@ -92,6 +92,24 @@ export interface ProjectSummary {
   pdf_export_locked: boolean;
 }
 
+export interface ExtractedFileResult {
+  uploaded_filename: string;
+  file_size?: number;
+  projection_file_path?: string | null;
+  lab_image_path?: string | null;
+  matched_fields_count: number;
+  status: "uploaded" | "error";
+  error?: string | null;
+  params?: Record<string, unknown> | null;
+}
+
+export interface ExtractDocumentsResponse {
+  projection_params: Record<string, unknown> | null;
+  lab_params: Record<string, unknown> | null;
+  projection_files?: ExtractedFileResult[];
+  lab_files?: ExtractedFileResult[];
+}
+
 export interface Project {
   id: number;
   proposal_no: string;
@@ -154,6 +172,15 @@ export interface CoPilotDiffItem {
   item_name: string;
   old_value: string;
   new_value: string;
+  source_url?: string | null;
+}
+
+export interface CrawlTraceStep {
+  step: number;
+  action: string;
+  target: string;
+  status: string;
+  detail: string;
 }
 
 export interface AuditLogEntry {
@@ -179,6 +206,8 @@ export interface MarketplaceCandidate {
   decision_confidence?: number | null;
   relevance_score?: number;
   is_reference_only?: boolean;
+  specs_summary?: string | null;
+  source_method?: string;
 }
 
 export interface MarketplaceSearchResponse {
@@ -187,6 +216,9 @@ export interface MarketplaceSearchResponse {
   from_cache: boolean;
   candidates: MarketplaceCandidate[];
   or_equal_substitutes: MasterItem[];
+  crawl_steps?: CrawlTraceStep[];
+  agent_summary?: string | null;
+  blocked_domains?: string[];
 }
 
 export interface SettingsData {
@@ -217,6 +249,11 @@ export interface SettingsData {
   min_gross_margin_pct: number;
   price_max_age_days: number;
   allow_external_llm_client_pii: boolean;
+  camoufox_enabled?: boolean;
+  camoufox_max_steps?: number;
+  camoufox_timeout_seconds?: number;
+  camoufox_headless?: boolean;
+  camoufox_block_images?: boolean;
 }
 
 export interface RagDocumentMeta {

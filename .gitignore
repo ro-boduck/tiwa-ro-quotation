@@ -37,3 +37,4 @@ backend/data/raw/*
 Thumbs.db
 nul
 *.log
+*.tsbuildinfo

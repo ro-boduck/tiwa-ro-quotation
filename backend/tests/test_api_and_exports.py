@@ -291,3 +291,67 @@ def test_quotation_uses_deepseek_high_thinking(monkeypatch) -> None:
     assert "ANTI-HALUSINASI DATA" in msgs[0]["content"]
     assert "WAJIB Housing 4 inch" in msgs[0]["content"]
     assert msgs[1]["role"] == "user"
+
+
+def test_extract_documents_multiple_projection_and_lab_files(tmp_path: Path, monkeypatch) -> None:
+    import pymupdf
+    from app.routers import projects as projects_router
+
+    def _pdf_with_text(text: str) -> bytes:
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text((40, 60), text, fontsize=10)
+        data = doc.tobytes()
+        doc.close()
+        return data
+
+    wave_pdf_1 = _pdf_with_text(
+        "Net Feed = 8.0\nNet Product = 4.0\nRO Recovery 50 %\nFeed Pressure (bar) 12.0\nNumber of Elements 4\n"
+    )
+    wave_pdf_2 = _pdf_with_text(
+        "Net Feed = 16.0\nNet Product = 8.0\nRO Recovery 50 %\nFeed Pressure (bar) 14.5\nNumber of Elements 8\n"
+    )
+    lab_pdf_1 = _pdf_with_text("TDS 2400 ppm\nTurbidity 2.1 NTU\npH 7.3\n")
+    lab_pdf_2 = _pdf_with_text("Silica 24 ppm\nChloride 310 ppm\nSDI 2.8\n")
+
+    async def _offline_llm(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.extractor_llm.call_llm_json", _offline_llm)
+
+    with TestClient(app) as client:
+        login_res = client.post("/api/auth/login", json={"username": "engineer", "password": "tiwa2026"})
+        assert login_res.status_code == 200
+        headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+        files = [
+            ("projection_files", ("wave_case_a.pdf", wave_pdf_1, "application/pdf")),
+            ("projection_files", ("wave_case_b.pdf", wave_pdf_2, "application/pdf")),
+            ("lab_files", ("lab_page_1.pdf", lab_pdf_1, "application/pdf")),
+            ("lab_files", ("lab_page_2.pdf", lab_pdf_2, "application/pdf")),
+            ("lab_files", ("bad_file.txt", b"not a pdf", "text/plain")),
+        ]
+        res = client.post("/api/projects/extract-documents", files=files, headers=headers)
+        assert res.status_code == 200
+        body = res.json()
+
+        assert len(body["projection_files"]) == 2
+        assert all(item["status"] == "uploaded" for item in body["projection_files"])
+        assert body["projection_params"]["product_flow_m3h"] == 8.0
+        assert len(body["projection_params"]["projection_file_paths"]) == 2
+
+        assert len(body["lab_files"]) == 3
+        ok_labs = [item for item in body["lab_files"] if item["status"] == "uploaded"]
+        err_labs = [item for item in body["lab_files"] if item["status"] == "error"]
+        assert len(ok_labs) == 2
+        assert len(err_labs) == 1
+        assert err_labs[0]["uploaded_filename"] == "bad_file.txt"
+
+        merged_lab = body["lab_params"]
+        assert merged_lab["tds_ppm"] == 2400.0
+        assert merged_lab["turbidity_ntu"] == 2.1
+        assert merged_lab["silica_ppm"] == 24.0
+        assert merged_lab["chloride_ppm"] == 310.0
+        assert merged_lab["sdi"] == 2.8
+        assert merged_lab["matched_fields_count"] == 6
+        assert len(merged_lab["lab_image_paths"]) == 2

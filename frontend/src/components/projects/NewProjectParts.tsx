@@ -1,7 +1,40 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, FileUp, Loader2, X } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileUp,
+  Loader2,
+  Trash2,
+  X,
+} from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 
 export type UploadStatus = "idle" | "processing" | "uploaded" | "error";
 
@@ -10,6 +43,17 @@ export type UploadFeedback = {
   fileName: string | null;
   fileSize: number | null;
   detail: string | null;
+};
+
+export type UploadedFileItem = {
+  id: string;
+  fileName: string;
+  fileSize: number | null;
+  status: Exclude<UploadStatus, "idle">;
+  detail: string | null;
+  filePath?: string | null;
+  matchedFieldsCount?: number;
+  parsed?: Record<string, unknown> | null;
 };
 
 export const IDLE_UPLOAD: UploadFeedback = {
@@ -25,6 +69,169 @@ function formatBytes(bytes: number | null): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+function getFileIcon(fileName: string) {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".xlsx") || lower.endsWith(".xlsm")) {
+    return FileSpreadsheet;
+  }
+  if (
+    lower.endsWith(".png") ||
+    lower.endsWith(".jpg") ||
+    lower.endsWith(".jpeg")
+  ) {
+    return FileImage;
+  }
+  return FileText;
+}
+
+const UploadFileRow = React.memo(function UploadFileRow({
+  item,
+  isActive,
+  allowSelectActive,
+  reducedMotion,
+  onSelectActive,
+  onRemove,
+}: {
+  item: UploadedFileItem;
+  isActive: boolean;
+  allowSelectActive: boolean;
+  reducedMotion: boolean;
+  onSelectActive?: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const Icon = getFileIcon(item.fileName);
+
+  const rowAccentCls =
+    item.status === "processing"
+      ? "border-[#FDE68A] bg-[#FFFDF7]"
+      : item.status === "error"
+        ? "border-[#FCA5A5] bg-[#FEF2F2]"
+        : isActive
+          ? "border-[#3B3E95]/40 bg-[#EEF2FF]/45"
+          : "border-[#E2E8F0] bg-white";
+
+  return (
+    <motion.div
+      layout={!reducedMotion}
+      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+      transition={{ duration: 0.18 }}
+    >
+      <Item
+        role="listitem"
+        variant="outline"
+        size="sm"
+        className={rowAccentCls}
+      >
+        <ItemMedia
+          variant="icon"
+          className={
+            item.status === "error"
+              ? "bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]"
+              : item.status === "processing"
+                ? "bg-[#FEF3C7] border-[#FDE68A] text-[#B45309]"
+                : "bg-[#EEF2FF] border-[#C7D2FE] text-[#3B3E95]"
+          }
+        >
+          <Icon className="w-4 h-4" aria-hidden="true" />
+        </ItemMedia>
+
+        <ItemContent>
+          <ItemTitle className="justify-between">
+            <span className="mono-num truncate text-[13px] font-semibold text-[#0F172A]">
+              {item.fileName}
+            </span>
+            {item.fileSize ? (
+              <span className="shrink-0 text-[11px] font-normal text-[#64748B] tabular-nums">
+                {formatBytes(item.fileSize)}
+              </span>
+            ) : null}
+          </ItemTitle>
+
+          <ItemDescription
+            className={
+              item.status === "error"
+                ? "text-[#B91C1C]"
+                : item.status === "processing"
+                  ? "text-[#B45309]"
+                  : "text-[#475569]"
+            }
+          >
+            {item.detail ||
+              (item.status === "processing"
+                ? "Sedang mengekstrak parameter..."
+                : "Terunggah")}
+          </ItemDescription>
+        </ItemContent>
+
+        <ItemActions>
+          {item.status === "processing" ? (
+            <Badge
+              variant="secondary"
+              className="bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
+            >
+              <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+              <span>Proses</span>
+            </Badge>
+          ) : item.status === "error" ? (
+            <Badge
+              variant="destructive"
+              className="bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5]"
+            >
+              <AlertCircle className="w-3 h-3" aria-hidden="true" />
+              <span>Gagal</span>
+            </Badge>
+          ) : allowSelectActive && onSelectActive ? (
+            <Button
+              type="button"
+              variant={isActive ? "default" : "outline"}
+              size="sm"
+              aria-pressed={isActive}
+              onClick={() => onSelectActive(item.id)}
+              className={
+                isActive
+                  ? "min-h-[36px] h-9 px-2.5 text-[12px] bg-[#3B3E95] text-white"
+                  : "min-h-[36px] h-9 px-2.5 text-[12px] border-[#CBD5E1] text-[#3B3E95] hover:bg-[#EEF2FF]"
+              }
+            >
+              {isActive ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Aktif</span>
+                </>
+              ) : (
+                <span>Pakai</span>
+              )}
+            </Button>
+          ) : (
+            <Badge
+              variant="secondary"
+              className="bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
+            >
+              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+              <span>Siap</span>
+            </Badge>
+          )}
+
+          {item.status !== "processing" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => onRemove(item.id)}
+              aria-label={`Hapus file ${item.fileName}`}
+              className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-[8px] text-[#475569] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+        </ItemActions>
+      </Item>
+    </motion.div>
+  );
+});
+
 export function UploadDropzone({
   inputId,
   name,
@@ -32,9 +239,13 @@ export function UploadDropzone({
   title,
   description,
   hint,
-  feedback,
-  onFileSelected,
-  onClear,
+  items,
+  activeItemId,
+  allowSelectActive = false,
+  onFilesSelected,
+  onSelectActive,
+  onRemoveItem,
+  onClearAll,
 }: {
   inputId: string;
   name: string;
@@ -42,41 +253,39 @@ export function UploadDropzone({
   title: string;
   description: string;
   hint: string;
-  feedback: UploadFeedback;
-  onFileSelected: (file: File) => void;
-  onClear: () => void;
+  items: UploadedFileItem[];
+  activeItemId?: string | null;
+  allowSelectActive?: boolean;
+  onFilesSelected: (files: File[]) => void;
+  onSelectActive?: (id: string) => void;
+  onRemoveItem: (id: string) => void;
+  onClearAll: () => void;
 }) {
   const [dragOver, setDragOver] = React.useState(false);
+  const reducedMotion = Boolean(useReducedMotion());
+  const helpId = `${inputId}-hint`;
 
-  const surfaceCls =
-    feedback.status === "processing"
-      ? "border-[#F59E0B] bg-[#FFFDF7]"
-      : feedback.status === "uploaded"
-        ? "border-[#86EFAC] bg-[#F7FEF9]"
-        : feedback.status === "error"
-          ? "border-[#FCA5A5] bg-[#FEF2F2]"
-          : dragOver
-            ? "border-dashed border-[#3B3E95] bg-[#EEF2FF]/60"
-            : "border-dashed border-[#768396] bg-[#F8FAFC]/70 hover:border-[#3B3E95]";
+  const totalCount = items.length;
+  const processingCount = items.filter((it) => it.status === "processing").length;
+  const uploadedCount = items.filter((it) => it.status === "uploaded").length;
+  const errorCount = items.filter((it) => it.status === "error").length;
+  const isProcessing = processingCount > 0;
+  const completedCount = uploadedCount + errorCount;
+  const progressPct =
+    totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  const statusText =
-    feedback.status === "processing"
-      ? "Memproses"
-      : feedback.status === "uploaded"
-        ? "Terunggah"
-        : feedback.status === "error"
-          ? "Gagal"
-          : null;
-
-  const statusColor =
-    feedback.status === "processing"
-      ? "text-[#B45309]"
-      : feedback.status === "uploaded"
-        ? "text-[#15803D]"
-        : "text-[#B91C1C]";
+  const surfaceCls = isProcessing
+    ? "border-[#F59E0B] bg-[#FFFDF7]"
+    : errorCount > 0 && uploadedCount === 0
+      ? "border-[#FCA5A5] bg-[#FEF2F2]/60"
+      : uploadedCount > 0
+        ? "border-[#86EFAC] bg-[#F7FEF9]/80"
+        : dragOver
+          ? "border-dashed border-[#3B3E95] bg-[#EEF2FF]/65"
+          : "border-dashed border-[#768396] bg-[#F8FAFC]/70 hover:border-[#3B3E95]";
 
   return (
-    <div
+    <Card
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -85,97 +294,143 @@ export function UploadDropzone({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        const file = e.dataTransfer?.files?.[0];
-        if (file && feedback.status !== "processing") onFileSelected(file);
+        const dropped = Array.from(e.dataTransfer?.files || []);
+        if (dropped.length > 0 && !isProcessing) {
+          onFilesSelected(dropped);
+        }
       }}
-      className={`rounded-xl border px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors duration-150 ${surfaceCls}`}
+      className={`gap-3 py-3.5 shadow-none transition-colors duration-150 ${surfaceCls}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[14px] font-semibold text-[#0F172A]">{title}</div>
-          <div className="text-[13px] text-[#475569] mt-0.5">{description}</div>
-        </div>
-        {statusText && (
-          <span
-            className={`inline-flex items-center gap-1 text-[13px] font-medium shrink-0 ${statusColor}`}
-          >
-            {feedback.status === "processing" && (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            )}
-            {feedback.status === "uploaded" && (
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            {feedback.status === "error" && (
-              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            <span>{statusText}</span>
-          </span>
-        )}
+      <CardHeader className="px-4 gap-1">
+        <CardTitle className="text-[14px] text-[#0F172A]">{title}</CardTitle>
+        <CardDescription className="text-[13px] text-[#475569]">
+          {description}
+        </CardDescription>
+
+        <CardAction>
+          {isProcessing ? (
+            <Badge
+              role="status"
+              aria-live="polite"
+              variant="secondary"
+              className="bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
+            >
+              <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+              <span>Memproses {processingCount} file</span>
+            </Badge>
+          ) : uploadedCount > 0 ? (
+            <Badge
+              role="status"
+              aria-live="polite"
+              variant="secondary"
+              className="bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
+            >
+              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+              <span>{uploadedCount} file terunggah</span>
+            </Badge>
+          ) : errorCount > 0 ? (
+            <Badge
+              role="status"
+              aria-live="polite"
+              variant="destructive"
+              className="bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5]"
+            >
+              <AlertCircle className="w-3 h-3" aria-hidden="true" />
+              <span>{errorCount} gagal</span>
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="border-[#CBD5E1] text-[#475569] bg-white"
+            >
+              <span>Multi-file</span>
+            </Badge>
+          )}
+        </CardAction>
+      </CardHeader>
+
+      {isProcessing ? (
+        <CardContent className="px-4">
+          <Progress value={Math.max(15, progressPct)} aria-label={`Progres unggah ${title}`} />
+        </CardContent>
+      ) : null}
+
+      {totalCount > 0 ? (
+        <CardContent className="px-4">
+          <ItemGroup aria-label={`Daftar file ${title}`}>
+            <AnimatePresence initial={false}>
+              {items.map((item) => (
+                <UploadFileRow
+                  key={item.id}
+                  item={item}
+                  isActive={Boolean(activeItemId && activeItemId === item.id)}
+                  allowSelectActive={allowSelectActive && uploadedCount > 1}
+                  reducedMotion={reducedMotion}
+                  onSelectActive={onSelectActive}
+                  onRemove={onRemoveItem}
+                />
+              ))}
+            </AnimatePresence>
+          </ItemGroup>
+        </CardContent>
+      ) : null}
+
+      <div className="px-4">
+        <Separator className="bg-[#E2E8F0]" />
       </div>
 
-      {feedback.status === "error" && feedback.detail && (
-        <div role="alert" className="text-[13px] text-[#B91C1C]">
-          {feedback.detail}
-        </div>
-      )}
-
-      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#E2E8F0]">
-        <div className="text-[13px] text-[#475569] min-w-0 truncate">
-          {feedback.status === "processing" && feedback.fileName ? (
-            <>
-              Membaca{" "}
-              <strong className="mono-num text-[#0F172A]">{feedback.fileName}</strong>
-            </>
-          ) : feedback.status === "uploaded" && feedback.fileName ? (
-            <>
-              <strong className="mono-num text-[#0F172A]">{feedback.fileName}</strong>
-              {feedback.fileSize ? ` (${formatBytes(feedback.fileSize)})` : ""}
-            </>
-          ) : (
-            hint
-          )}
-        </div>
+      <CardFooter className="px-4 justify-between gap-2 pt-0.5">
+        <p id={helpId} className="text-[13px] text-[#475569] min-w-0 truncate">
+          {totalCount === 0
+            ? `${hint} · Bisa pilih / seret banyak file`
+            : `${uploadedCount} berhasil${errorCount > 0 ? `, ${errorCount} gagal` : ""} · Seret atau tambah file lagi`}
+        </p>
 
         <div className="inline-flex items-center gap-1.5 shrink-0">
-          {feedback.status !== "idle" && feedback.status !== "processing" && (
-            <button
+          {totalCount > 0 && !isProcessing ? (
+            <Button
               type="button"
-              onClick={onClear}
-              aria-label={`Hapus file ${title}`}
-              className="inline-flex items-center justify-center w-11 h-11 rounded-[8px] text-[#475569] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+              variant="ghost"
+              size="sm"
+              onClick={onClearAll}
+              aria-label={`Hapus semua file ${title}`}
+              className="min-h-[44px] h-11 px-2.5 text-[13px] text-[#475569] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
             >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reset</span>
+            </Button>
+          ) : null}
+
           <label
             htmlFor={inputId}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[#3B3E95] text-[13px] font-semibold hover:bg-[#EEF2FF] hover:border-[#3B3E95] transition-colors duration-150 cursor-pointer"
+            aria-disabled={isProcessing}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[#3B3E95] text-[13px] font-semibold transition-colors duration-150 ${
+              isProcessing
+                ? "opacity-50 pointer-events-none"
+                : "hover:bg-[#EEF2FF] hover:border-[#3B3E95] cursor-pointer"
+            }`}
           >
             <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>
-              {feedback.status === "uploaded"
-                ? "Ganti"
-                : feedback.status === "error"
-                  ? "Coba lagi"
-                  : "Pilih file"}
-            </span>
+            <span>{totalCount > 0 ? "Tambah file" : "Pilih file"}</span>
           </label>
           <input
             id={inputId}
             name={name}
             type="file"
+            multiple
             accept={accept}
-            disabled={feedback.status === "processing"}
+            aria-describedby={helpId}
+            disabled={isProcessing}
             className="sr-only"
             onChange={(e) => {
-              const picked = e.target.files?.[0] || null;
+              const picked = Array.from(e.target.files || []);
               e.currentTarget.value = "";
-              if (picked) onFileSelected(picked);
+              if (picked.length > 0) onFilesSelected(picked);
             }}
           />
         </div>
-      </div>
-    </div>
+      </CardFooter>
+    </Card>
   );
 }
 

@@ -3,15 +3,18 @@ services:
     build: ./backend
     container_name: tiwa-backend
     restart: unless-stopped
+    shm_size: "512mb"
+    mem_limit: "1500m"
     environment:
       TIWA_DATABASE_URL: sqlite:////app/data/tiwa_ro.db
-      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_DECISION_MODEL: ${GEMINI_DECISION_MODEL:-gemini-decision-1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
       SERPER_API_KEY: ${SERPER_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     ports:
       - "172.17.0.1:8096:8000"
     volumes:
