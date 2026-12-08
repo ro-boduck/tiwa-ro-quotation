@@ -9,9 +9,9 @@
   --brand-secondary: #4F6BED;
   --brand-accent: #F59E0B;
 
-  --surface-canvas: #F4F6FA;
+  --surface-canvas: #EEF2F7;
   --surface-card: #FFFFFF;
-  --surface-subtle: #F1F5F9;
+  --surface-subtle: #E9EEF5;
 
   --text-primary: #0F172A;
   --text-secondary: #475569;
@@ -126,12 +126,13 @@
 }
 
 @layer components {
-  /* Guide Card & Section Primitives */
+  /* Guide Card & Section Primitives (Minimal Skeuomorphism) */
   .tiwa-card {
-    background: var(--surface-card);
-    border: 1px solid var(--border-default);
-    border-radius: 12px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAFBFD 100%);
+    border: 1px solid #D8E1EC;
+    border-radius: 13px;
     padding: 24px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 16px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
 
   .tiwa-card-head {
@@ -189,19 +190,24 @@
     color: var(--status-rejected-text);
   }
 
-  /* Form Controls */
+  /* Form Controls (Recessed Soft Well) */
   .tiwa-input {
     width: 100%;
     min-height: 44px;
     height: 44px;
     padding: 0 12px;
-    border: 1px solid var(--border-control);
-    border-radius: 8px;
-    background: var(--surface-card);
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    background: #F8FAFC;
     color: var(--text-primary);
     font-size: 13.5px;
     font-variant-numeric: tabular-nums;
-    transition: border-color 150ms ease;
+    box-shadow: inset 0 1.5px 2.5px rgba(15, 23, 42, 0.06), 0 1px 0 rgba(255, 255, 255, 0.9);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .tiwa-input:focus-visible {
+    background: #FFFFFF;
   }
 
   .tiwa-input::placeholder {
@@ -218,7 +224,7 @@
     background: #FFFDF7;
   }
 
-  /* Primary & Secondary Guide Buttons */
+  /* Primary & Secondary Guide Buttons (Minimal Skeuomorphism) */
   .tiwa-primary-btn {
     display: inline-flex;
     align-items: center;
@@ -226,18 +232,24 @@
     gap: 8px;
     min-height: 42px;
     padding: 0 18px;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    background-color: var(--brand-primary);
+    border-radius: 10px;
+    border: 1px solid #2A2D71;
+    background: linear-gradient(180deg, #4649AC 0%, #343787 100%);
     color: #FFFFFF;
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1;
-    transition: background-color 150ms ease;
+    box-shadow: 0 2px 4px rgba(30, 34, 100, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    transition: transform 120ms ease, box-shadow 150ms ease, filter 150ms ease;
   }
 
   .tiwa-primary-btn:hover:not(:disabled) {
-    background-color: var(--brand-primary-hover);
+    filter: brightness(1.06);
+  }
+
+  .tiwa-primary-btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.99);
+    box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.28);
   }
 
   .tiwa-primary-btn:disabled {
@@ -251,20 +263,25 @@
     gap: 6px;
     min-height: 40px;
     padding: 0 14px;
-    border-radius: 8px;
-    border: 1px solid var(--border-default);
-    background-color: var(--surface-card);
-    color: var(--text-secondary);
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F2F5FA 100%);
+    color: var(--text-primary);
     font-size: 13px;
     font-weight: 500;
     line-height: 1;
-    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transition: transform 120ms ease, background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
 
   .tiwa-secondary-btn:hover:not(:disabled) {
-    background-color: var(--surface-subtle);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
+    background: linear-gradient(180deg, #FFFFFF 0%, #E9EEF5 100%);
+    border-color: #94A3B8;
+  }
+
+  .tiwa-secondary-btn:active:not(:disabled) {
+    transform: translateY(0.5px);
+    box-shadow: inset 0 1.5px 2.5px rgba(15, 23, 42, 0.1);
   }
 
   .tiwa-secondary-btn:disabled {

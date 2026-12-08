@@ -16,6 +16,20 @@ import {
 } from "lucide-react";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import { AuthUser } from "@/lib/types";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RaisedButton } from "@/components/ui/raised-button";
+import { Separator } from "@/components/ui/separator";
 import { TiwaEmblem } from "./YugaGraphics";
 
 type NavItem = {
@@ -62,22 +76,24 @@ export function WorkspaceTopbar({
 }) {
   const { openMobileSidebar } = useWorkspaceShell();
   return (
-    <header className="h-16 px-5 md:px-8 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">
+    <header className="h-16 px-5 md:px-8 bg-gradient-to-b from-white to-[#F9FBFE] border-b border-[#D8E1EC] shadow-[0_1px_3px_rgba(15,23,42,0.04),inset_0_1px_0_rgba(255,255,255,0.95)] flex items-center justify-between gap-4 sticky top-0 z-20 shrink-0">
       <div className="flex items-center gap-3 min-w-0">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           onClick={openMobileSidebar}
           aria-label="Buka navigasi"
-          className="lg:hidden w-[38px] h-[38px] rounded-[8px] border border-[#E2E8F0] bg-white text-[#0F172A] inline-flex items-center justify-center shrink-0 hover:bg-[#F1F5F9]"
+          className="lg:hidden rounded-[9px]"
         >
           <Menu className="w-[18px] h-[18px]" strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        </Button>
         {leftExtra}
         <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
           {title}
         </h1>
       </div>
-      {right && <div className="flex items-center gap-2.5 shrink-0">{right}</div>}
+      {right ? <div className="flex items-center gap-2.5 shrink-0">{right}</div> : null}
     </header>
   );
 }
@@ -158,21 +174,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         openLoginModal: () => setLoginOpen(true),
       }}
     >
-      <div className="min-h-screen flex w-full bg-[#F4F6FA] text-[#0F172A]">
+      <div className="min-h-screen flex w-full bg-[#EEF2F7] text-[#0F172A]">
         {/* Mobile Backdrop */}
-        {sidebarOpen && (
+        {sidebarOpen ? (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden fixed inset-0 bg-[#0F172A]/30 z-40"
+            className="lg:hidden fixed inset-0 bg-[#0F172A]/35 backdrop-blur-[2px] z-40"
             aria-hidden="true"
           />
-        )}
+        ) : null}
 
         {/* Sticky Left Sidebar (224px) */}
         <aside
           id="app-sidebar"
           aria-label="Navigasi utama"
-          className={`w-[224px] shrink-0 fixed lg:sticky top-0 left-0 h-screen bg-white border-r border-[#E2E8F0] flex flex-col justify-between z-50 transition-transform duration-150 ${
+          className={`w-[228px] shrink-0 fixed lg:sticky top-0 left-0 h-screen bg-gradient-to-b from-white to-[#F7F9FC] border-r border-[#D8E1EC] shadow-[1px_0_4px_rgba(15,23,42,0.04)] flex flex-col justify-between z-50 transition-transform duration-150 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
         >
@@ -183,23 +199,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setSidebarOpen(false)}
                 className="inline-flex items-center gap-2.5 text-[14px] font-semibold tracking-[-0.015em] text-[#0F172A]"
               >
-                <span className="w-7 h-7 rounded-[8px] bg-[#3B3E95] text-white inline-flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-[9px] bg-gradient-to-b from-[#4649AC] to-[#343787] border border-[#2A2D71] shadow-[0_2px_4px_rgba(30,34,100,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] text-white inline-flex items-center justify-center shrink-0">
                   <TiwaEmblem className="w-4 h-4 text-white" />
                 </span>
                 <span>TiWA BIOWATER™</span>
               </Link>
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-sm"
                 onClick={() => setSidebarOpen(false)}
                 aria-label="Tutup navigasi"
-                className="lg:hidden w-[34px] h-[34px] rounded-[6px] border border-[#E2E8F0] bg-white text-[#475569] inline-flex items-center justify-center"
+                className="lg:hidden rounded-[8px]"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
 
-            <nav aria-label="Menu utama" className="px-2 py-4 flex flex-col gap-1">
+            <nav aria-label="Menu utama" className="px-2.5 py-4 flex flex-col gap-1.5">
               {NAV_ITEMS.filter((item) => !item.developerOnly || user?.role === "DEVELOPER").map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -212,10 +230,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     onClick={() => setSidebarOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 min-h-[40px] px-2 rounded-[8px] text-[13.5px] transition-colors ${
+                    className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[9px] text-[13.5px] transition-all border ${
                       active
-                        ? "bg-[#EEF2FF] text-[#3B3E95] font-semibold"
-                        : "text-[#475569] font-medium hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                        ? "bg-gradient-to-b from-white to-[#EEF2FF] text-[#3B3E95] border-[#C7D2FE] font-semibold shadow-[0_1.5px_3px_rgba(59,62,149,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]"
+                        : "border-transparent text-[#475569] font-medium hover:bg-white/75 hover:border-[#E2E8F0] hover:text-[#0F172A]"
                     }`}
                   >
                     <Icon
@@ -230,46 +248,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="border-t border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-2">
+          <div className="border-t border-[#E2E8F0] px-3.5 py-3 flex items-center justify-between gap-2 bg-[#F8FAFC]/80">
             {user ? (
               <>
                 <button
                   type="button"
                   onClick={() => setLoginOpen(true)}
-                  className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80"
+                  className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85"
                   title="Ganti pengguna / role"
                 >
-                  <span className="w-8 h-8 rounded-full bg-[#EEF2FF] text-[#3B3E95] text-xs font-semibold inline-flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#EEF2FF] to-[#E0E7FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF,0_1px_2px_rgba(59,62,149,0.1)] text-[#3B3E95] text-xs font-semibold inline-flex items-center justify-center shrink-0">
                     {initials}
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[13px] font-semibold text-[#0F172A] leading-tight truncate">
                       {user.username}
                     </span>
-                    <span className="block text-[13px] text-[#64748B] leading-tight truncate">
+                    <span className="block text-[12px] text-[#64748B] leading-tight truncate">
                       {roleLabel}
                     </span>
                   </span>
                 </button>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   onClick={handleLogout}
                   aria-label="Keluar dari akun"
                   title="Keluar"
-                  className="w-[34px] h-[34px] rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] inline-flex items-center justify-center shrink-0"
+                  className="rounded-[8px]"
                 >
                   <LogOut className="w-[15px] h-[15px]" strokeWidth={1.75} aria-hidden="true" />
-                </button>
+                </Button>
               </>
             ) : (
-              <button
+              <RaisedButton
                 type="button"
+                variant="surface"
+                size="sm"
                 onClick={() => setLoginOpen(true)}
                 disabled={loginOpen}
-                className="tiwa-secondary-btn w-full"
+                className="w-full"
               >
                 Masuk Sistem
-              </button>
+              </RaisedButton>
             )}
           </div>
         </aside>
@@ -279,104 +301,108 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <main className="flex-1 min-w-0">{children}</main>
         </div>
 
-        {/* Auth Modal */}
-        {loginOpen && (
+        {/* Auth Modal (ObsidianUI Card + RaisedButton + Input) */}
+        {loginOpen ? (
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="tiwa-login-title"
-            className="fixed inset-0 z-[70] bg-[#0F172A]/40 flex items-center justify-center p-5"
+            className="fixed inset-0 z-[70] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-5"
           >
-            <form
-              onSubmit={handleLogin}
-              className="w-full max-w-[460px] bg-white border border-[#E2E8F0] rounded-[12px] p-6 space-y-4 text-[#0F172A]"
-            >
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
-                <div className="flex items-center gap-2 text-[15px] font-semibold text-[#0F172A]">
-                  <KeyRound className="w-[18px] h-[18px] text-[#3B3E95]" strokeWidth={1.75} aria-hidden="true" />
-                  <h2 id="tiwa-login-title">Masuk TiWA BIOWATER™</h2>
+            <Card className="w-full max-w-[460px] py-5 shadow-[0_20px_48px_-12px_rgba(15,23,42,0.28),inset_0_1px_0_rgba(255,255,255,0.95)]">
+              <form onSubmit={handleLogin} className="space-y-4">
+                <CardHeader className="px-6 pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2.5 text-[15.5px] text-[#0F172A]">
+                      <span className="w-8 h-8 rounded-[9px] bg-gradient-to-b from-[#EEF2FF] to-[#E0E7FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#3B3E95]">
+                        <KeyRound className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <h2 id="tiwa-login-title">Masuk TiWA BIOWATER™</h2>
+                    </CardTitle>
+                    {user ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => setLoginOpen(false)}
+                        aria-label="Tutup dialog login"
+                        className="rounded-[8px]"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <CardDescription className="text-[13px] pt-1">
+                    Masuk untuk mengakses proyek dan katalog.
+                  </CardDescription>
+                </CardHeader>
+
+                <div className="px-6">
+                  <Separator />
                 </div>
-                {user && (
-                  <button
-                    type="button"
-                    onClick={() => setLoginOpen(false)}
-                    aria-label="Tutup dialog login"
-                    className="w-8 h-8 rounded-[8px] border border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9] inline-flex items-center justify-center"
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
 
-              <p className="text-[13px] text-[#475569] leading-relaxed">
-                Masuk untuk mengakses proyek dan katalog.
-              </p>
+                <CardContent className="px-6 space-y-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { u: "engineer", p: "tiwa2026", lbl: "Engineer" },
+                      { u: "director", p: "tiwa-dir-2026", lbl: "Director" },
+                      { u: "sales", p: "tiwa2026", lbl: "Sales" },
+                      { u: "admin", p: "tiwa-admin-2026", lbl: "Admin" },
+                    ].map((preset) => (
+                      <Button
+                        type="button"
+                        key={preset.u}
+                        variant={username === preset.u ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          setUsername(preset.u);
+                          setPassword(preset.p);
+                        }}
+                        className="rounded-full h-8 px-3 text-xs"
+                      >
+                        {preset.lbl}
+                      </Button>
+                    ))}
+                  </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { u: "engineer", p: "tiwa2026", lbl: "Engineer" },
-                  { u: "director", p: "tiwa-dir-2026", lbl: "Director" },
-                  { u: "sales", p: "tiwa2026", lbl: "Sales" },
-                  { u: "admin", p: "tiwa-admin-2026", lbl: "Admin" },
-                ].map((preset) => (
-                  <button
-                    type="button"
-                    key={preset.u}
-                    onClick={() => {
-                      setUsername(preset.u);
-                      setPassword(preset.p);
-                    }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                      username === preset.u
-                        ? "bg-[#EEF2FF] text-[#3B3E95] border-[#3B3E95]/30 font-semibold"
-                        : "bg-[#F1F5F9] text-[#475569] border-transparent hover:text-[#0F172A]"
-                    }`}
-                  >
-                    {preset.lbl}
-                  </button>
-                ))}
-              </div>
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-user">Username</Label>
+                      <Input
+                        id="login-user"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-pass">Password</Label>
+                      <Input
+                        id="login-pass"
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="login-user" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    Username
-                  </label>
-                  <input
-                    id="login-user"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="tiwa-input"
-                    required
-                  />
-                </div>
-                <div>
-                  <label htmlFor="login-pass" className="block text-[12.5px] font-medium text-[#475569] mb-1">
-                    Password
-                  </label>
-                  <input
-                    id="login-pass"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="tiwa-input"
-                    required
-                  />
-                </div>
-              </div>
+                  {loginError ? (
+                    <Alert variant="destructive">
+                      <AlertDescription>{loginError}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                </CardContent>
 
-              {loginError && (
-                <div role="alert" className="p-3 rounded-[8px] bg-[#FEE2E2] text-[#B91C1C] text-xs font-medium">
-                  {loginError}
-                </div>
-              )}
-
-              <button type="submit" disabled={loggingIn} className="tiwa-primary-btn w-full">
-                {loggingIn ? "Memverifikasi..." : "Masuk Sistem"}
-              </button>
-            </form>
+                <CardFooter className="px-6 pt-1">
+                  <RaisedButton type="submit" disabled={loggingIn} className="w-full">
+                    {loggingIn ? "Memverifikasi..." : "Masuk Sistem"}
+                  </RaisedButton>
+                </CardFooter>
+              </form>
+            </Card>
           </div>
-        )}
+        ) : null}
       </div>
     </SidebarContext.Provider>
   );

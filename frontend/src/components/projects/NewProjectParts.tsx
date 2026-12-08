@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Item,
   ItemActions,
@@ -33,7 +35,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { RaisedButton } from "@/components/ui/raised-button";
 import { Separator } from "@/components/ui/separator";
 
 export type UploadStatus = "idle" | "processing" | "uploaded" | "error";
@@ -523,138 +527,169 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#E2E8F0] bg-[#F8FAFC] xl:overflow-y-auto p-5 xl:px-6 xl:py-3 flex flex-col justify-between gap-2.5"
+      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#D8E1EC] bg-gradient-to-b from-[#F4F7FB] to-[#ECF1F7] xl:overflow-y-auto p-5 xl:px-5 xl:py-4 flex flex-col justify-between gap-3"
     >
-      <div className="space-y-2.5">
-        <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#E2E8F0]">
-          <div>
-            <div className="text-[13px] font-medium text-[#475569]">
-              Target kapasitas ({systemType})
+      <div className="space-y-3">
+        <Card className="py-3.5 gap-3">
+          <CardHeader className="px-4 pb-0">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[12.5px] font-medium text-[#64748B]">
+                  Target kapasitas ({systemType})
+                </div>
+                <div className="mt-1 text-[24px] font-semibold tracking-[-0.025em] text-[#0F172A] tabular-nums leading-none">
+                  {capacityCmd.toLocaleString("id-ID")}{" "}
+                  <span className="text-[13px] font-normal text-[#475569]">m³/hari</span>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-[12px] text-[#64748B] mb-1">Material</div>
+                <Badge
+                  variant="outline"
+                  className="bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] text-[#3B3E95] border-[#C7D2FE]"
+                >
+                  {wettedMaterial}
+                </Badge>
+              </div>
             </div>
-            <div className="mt-0.5 text-[24px] font-semibold tracking-[-0.025em] text-[#0F172A] tabular-nums leading-none">
-              {capacityCmd.toLocaleString("id-ID")}{" "}
-              <span className="text-[13px] font-normal text-[#475569]">m³/hari</span>
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-[13px] text-[#475569]">Material</div>
-            <div className="text-[14px] font-semibold text-[#3B3E95] tabular-nums">
-              {wettedMaterial}
-            </div>
-          </div>
-        </div>
+          </CardHeader>
 
-        <div>
-          <div className="flex items-baseline justify-between gap-2 text-[13px]">
-            <span className="text-[#475569]">Kecepatan FRP 2472</span>
-            <span
-              className={`mono-num font-semibold ${
-                isVelOver ? "text-[#B91C1C]" : "text-[#0F172A]"
-              }`}
-            >
-              {frpVelocity.toFixed(2)} m/h
-            </span>
+          <div className="px-4">
+            <Separator />
           </div>
-          <div className="gauge-track" aria-hidden="true">
-            <div
-              className={`gauge-fill ${isVelOver ? "is-over" : ""}`}
-              style={{ width: `${velGaugePct.toFixed(1)}%` }}
-            />
-            <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
-          </div>
-          <div className="mt-1 flex items-center justify-end text-[13px] text-[#475569] tabular-nums">
-            <span>Batas 15 m/h</span>
-          </div>
-        </div>
 
-        <dl className="grid grid-cols-[1fr_auto] gap-y-1 gap-x-3 text-[13px] pt-2 border-t border-[#E2E8F0]">
-          <dt className="text-[#475569]">Raw Water TDS</dt>
-          <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-            {rawTds.toLocaleString("id-ID")} ppm
-          </dd>
-          <dt className="text-[#475569]">Aturan aktif</dt>
-          <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-            {rulesCount} aturan
-          </dd>
-          <dt className="text-[#475569]">Modul aktif</dt>
-          <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-            {activeModsCount} / {totalMods || 21}
-          </dd>
-          <dt className="text-[#475569]">Media FRP</dt>
-          <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-            {frpMediaSummary}
-          </dd>
-          <dt className="text-[#475569]">Kesiapan data</dt>
-          <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-            {readinessPct}%
-          </dd>
-        </dl>
+          <CardContent className="px-4 space-y-3">
+            <div>
+              <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                <span className="text-[#475569]">Kecepatan FRP 2472</span>
+                <span
+                  className={`mono-num font-semibold ${
+                    isVelOver ? "text-[#B91C1C]" : "text-[#0F172A]"
+                  }`}
+                >
+                  {frpVelocity.toFixed(2)} m/h
+                </span>
+              </div>
+              <div className="gauge-track" aria-hidden="true">
+                <div
+                  className={`gauge-fill ${isVelOver ? "is-over" : ""}`}
+                  style={{ width: `${velGaugePct.toFixed(1)}%` }}
+                />
+                <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
+              </div>
+              <div className="mt-1 flex items-center justify-end text-[12px] text-[#64748B] tabular-nums">
+                <span>Batas aman 15 m/h</span>
+              </div>
+            </div>
+
+            <Separator />
+
+            <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 gap-x-3 text-[13px]">
+              <dt className="text-[#475569]">Raw Water TDS</dt>
+              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
+                {rawTds.toLocaleString("id-ID")} ppm
+              </dd>
+              <dt className="text-[#475569]">Aturan aktif</dt>
+              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
+                {rulesCount} aturan
+              </dd>
+              <dt className="text-[#475569]">Modul aktif</dt>
+              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
+                {activeModsCount} / {totalMods || 21}
+              </dd>
+              <dt className="text-[#475569]">Media FRP</dt>
+              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
+                {frpMediaSummary}
+              </dd>
+            </dl>
+
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-[12.5px]">
+                <span className="text-[#475569]">Kesiapan data</span>
+                <span className="font-semibold text-[#3B3E95] tabular-nums">
+                  {readinessPct}%
+                </span>
+              </div>
+              <Progress value={readinessPct} aria-label="Kesiapan data proyek" />
+            </div>
+          </CardContent>
+        </Card>
 
         {hasAlert ? (
-          <div
-            role="alert"
-            className="border-l-2 border-[#D97706] bg-[#FFFBEB] px-3 py-2 space-y-1"
-          >
-            <div className="text-[13px] font-semibold text-[#B45309]">
+          <Alert className="border-[#F59E0B]/50 bg-gradient-to-b from-[#FFFDF4] to-[#FEF3C7]/70 text-[#92400E]">
+            <AlertCircle className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+            <AlertTitle className="text-[13px] text-[#B45309]">
               Peringatan engineering
-            </div>
-            <ul className="space-y-1 text-[13px] text-[#0F172A] leading-snug">
-              {isVelOver && (
-                <li>
-                  Kecepatan filtrasi {frpVelocity.toFixed(2)} m/h melebihi batas 15 m/h pada FRP 2472.
-                </li>
-              )}
-              {missingParams.length > 0 && (
-                <li>
-                  <span>{missingParams.length} parameter lab belum terisi: </span>
-                  {missingParams.map((mp, idx) => (
-                    <span key={mp.key} className="whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onFocusMissing(mp.inputId)}
-                        className="inline-block py-0.5 font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
-                      >
-                        {mp.label}
-                      </button>
-                      {idx < missingParams.length - 1 ? ", " : "."}
-                    </span>
-                  ))}
-                </li>
-              )}
-              {extraWarnings.map((w, idx) => (
-                <li key={idx}>{w}</li>
-              ))}
-            </ul>
-          </div>
+            </AlertTitle>
+            <AlertDescription>
+              <ul className="space-y-1 text-[12.5px] text-[#0F172A] leading-snug mt-0.5">
+                {isVelOver ? (
+                  <li>
+                    Kecepatan filtrasi {frpVelocity.toFixed(2)} m/h melebihi batas 15 m/h pada FRP 2472.
+                  </li>
+                ) : null}
+                {missingParams.length > 0 ? (
+                  <li>
+                    <span>{missingParams.length} parameter lab belum terisi: </span>
+                    {missingParams.map((mp, idx) => (
+                      <span key={mp.key} className="whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onFocusMissing(mp.inputId)}
+                          className="inline-block py-0.5 font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
+                        >
+                          {mp.label}
+                        </button>
+                        {idx < missingParams.length - 1 ? ", " : "."}
+                      </span>
+                    ))}
+                  </li>
+                ) : null}
+                {extraWarnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
         ) : (
-          <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[13px] font-medium text-[#15803D]">
-            Seluruh parameter berada dalam batas aman.
-          </div>
+          <Alert variant="success" role="status">
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+            <AlertDescription className="font-medium">
+              Seluruh parameter berada dalam batas aman.
+            </AlertDescription>
+          </Alert>
         )}
       </div>
 
-      <div className="pt-2.5 border-t border-[#E2E8F0] space-y-2.5">
-        <label htmlFor="chk-verify" className="tiwa-check-row">
-          <input
+      <Card className="py-3.5 px-4 gap-3">
+        <div className="flex items-start gap-2.5">
+          <Checkbox
             id="chk-verify"
             name="dataVerified"
-            type="checkbox"
             checked={dataVerified}
-            onChange={(e) => onToggleVerified(e.target.checked)}
-            className="tiwa-native-check"
+            onCheckedChange={(checked) => onToggleVerified(checked === true)}
+            className="mt-0.5"
           />
-          <span>Saya telah memverifikasi angka Uji Lab dan WAVE</span>
-        </label>
+          <Label
+            htmlFor="chk-verify"
+            className="text-[13px] font-medium text-[#0F172A] leading-snug cursor-pointer"
+          >
+            Saya telah memverifikasi angka Uji Lab dan WAVE
+          </Label>
+        </div>
 
-        <button
+        <RaisedButton
           type="submit"
+          size="lg"
           disabled={submitting}
-          className="tiwa-primary-btn w-full min-h-[44px]"
+          className="w-full"
         >
-          {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+          {submitting ? (
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          ) : null}
           <span>Hitung &amp; Rakit BoM 16 Kategori</span>
-        </button>
-      </div>
+        </RaisedButton>
+      </Card>
     </aside>
   );
 }

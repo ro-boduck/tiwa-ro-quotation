@@ -5,6 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { RaisedButton } from "@/components/ui/raised-button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import {
   SegmentedRadioGroup,
@@ -1040,19 +1044,12 @@ export default function NewProjectPage() {
       <div className="flex-1 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT PANE: RULED ARCHITECTURAL SECTIONS (ZERO FLOATING CARD CAGES) */}
         <div className="px-5 md:px-10 py-6 space-y-8 min-w-0">
-          {error && (
-            <div
-              role="alert"
-              className="border-l-2 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-[13px] font-medium text-[#B91C1C] flex items-center gap-2.5"
-            >
-              <AlertCircle
-                className="w-4 h-4 shrink-0"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <span>{error}</span>
-            </div>
-          )}
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <AlertDescription className="font-medium">{error}</AlertDescription>
+            </Alert>
+          ) : null}
 
           {/* 1. IMPOR DOKUMEN */}
           <section aria-labelledby="sec-upload-title" className="space-y-3">
@@ -1121,7 +1118,7 @@ export default function NewProjectPage() {
               </p>
             </div>
 
-            <textarea
+            <Textarea
               id="project-notes-input"
               name="projectNotes"
               rows={4}
@@ -1131,25 +1128,26 @@ export default function NewProjectPage() {
                 if (briefErr) setBriefErr(null);
               }}
               placeholder="Contoh: Klien resort di area pesisir membutuhkan BWRO 50 m³/hari, daya terbatas 1 phase 220V, air sumur bor agak keruh, sertakan UV sterilizer dan tangki distribusi."
-              className="tiwa-input text-[14px] h-auto min-h-[112px] py-2.5 leading-relaxed resize-y"
+              className="min-h-[112px] resize-y"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <button
+              <RaisedButton
                 type="button"
+                variant="surface"
                 onClick={handleAnalyzeBrief}
                 disabled={parsingBrief || projectNotes.trim().length < 3}
-                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-[8px] border border-[#768396] bg-white text-[13px] font-medium text-[#0F172A] hover:border-[#3B3E95] hover:text-[#3B3E95] hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed transition-[background-color,border-color,color] duration-150"
+                className="min-h-[44px]"
               >
-                {parsingBrief && (
+                {parsingBrief ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
-                )}
+                ) : null}
                 <span>
                   {parsingBrief
                     ? "Menganalisis catatan..."
                     : "Analisis & Isi Parameter"}
                 </span>
-              </button>
+              </RaisedButton>
 
               {briefErr && (
                 <p role="alert" className="text-[13px] text-[#B91C1C]">
@@ -1851,68 +1849,24 @@ export default function NewProjectPage() {
                   </span>
                 )}
               </div>
-              <div
-                className="eval-tabs"
-                role="tablist"
-                aria-label="Detail evaluasi"
-                onKeyDown={(e) => {
-                  const order: Array<"rules" | "frp" | "modules"> = [
-                    "rules",
-                    "frp",
-                    "modules",
-                  ];
-                  const idx = order.indexOf(evalTab);
-                  let nextIdx = -1;
-                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % order.length;
-                  else if (e.key === "ArrowLeft")
-                    nextIdx = (idx - 1 + order.length) % order.length;
-                  else if (e.key === "Home") nextIdx = 0;
-                  else if (e.key === "End") nextIdx = order.length - 1;
-                  if (nextIdx !== -1) {
-                    e.preventDefault();
-                    const nextTab = order[nextIdx];
-                    setEvalTab(nextTab);
-                    document.getElementById(`tab-${nextTab}`)?.focus();
-                  }
-                }}
+              <Tabs
+                value={evalTab}
+                onValueChange={(val) =>
+                  setEvalTab(val as "rules" | "frp" | "modules")
+                }
               >
-                <button
-                  id="tab-rules"
-                  type="button"
-                  role="tab"
-                  aria-selected={evalTab === "rules"}
-                  aria-controls="panel-rules"
-                  tabIndex={evalTab === "rules" ? 0 : -1}
-                  onClick={() => setEvalTab("rules")}
-                  className="eval-tab"
-                >
-                  Aturan proses
-                </button>
-                <button
-                  id="tab-frp"
-                  type="button"
-                  role="tab"
-                  aria-selected={evalTab === "frp"}
-                  aria-controls="panel-frp"
-                  tabIndex={evalTab === "frp" ? 0 : -1}
-                  onClick={() => setEvalTab("frp")}
-                  className="eval-tab"
-                >
-                  Media &amp; FRP
-                </button>
-                <button
-                  id="tab-modules"
-                  type="button"
-                  role="tab"
-                  aria-selected={evalTab === "modules"}
-                  aria-controls="panel-modules"
-                  tabIndex={evalTab === "modules" ? 0 : -1}
-                  onClick={() => setEvalTab("modules")}
-                  className="eval-tab"
-                >
-                  Status modul
-                </button>
-              </div>
+                <TabsList aria-label="Detail evaluasi">
+                  <TabsTrigger id="tab-rules" value="rules">
+                    Aturan proses
+                  </TabsTrigger>
+                  <TabsTrigger id="tab-frp" value="frp">
+                    Media &amp; FRP
+                  </TabsTrigger>
+                  <TabsTrigger id="tab-modules" value="modules">
+                    Status modul
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
 
             {ruleError && (

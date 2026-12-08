@@ -14,23 +14,25 @@
   background-color: #fef2f2;
 }
 
-/* Segmented radio groups for 2-5 mutually exclusive choices */
+/* Segmented radio groups for 2-5 mutually exclusive choices (Minimal Skeuomorphism) */
 .tiwa-seg-group {
   display: grid;
   gap: 6px;
   padding: 4px;
-  border-radius: 10px;
-  background-color: var(--surface-subtle);
-  border: 1px solid var(--border-control);
+  border-radius: 11px;
+  background-color: #e9eef5;
+  border: 1px solid #d4dce7;
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.09), 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .tiwa-seg-label {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: 42px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -39,7 +41,8 @@
   transition:
     background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
     color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tiwa-seg-label:hover {
@@ -52,10 +55,11 @@
 }
 
 .tiwa-seg-input:checked + .tiwa-seg-label {
-  background-color: var(--surface-card);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-color: #d8e1ec;
   color: var(--brand-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1.5px 3px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 /* Brand-consistent native checkboxes with >= 44px touch area */
