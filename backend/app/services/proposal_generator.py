@@ -38,6 +38,7 @@ from app.constants import (
     COMPANY_INFO,
     DEFAULT_CLIENT_RESPONSIBILITIES,
     resolve_fallback_feed_flow,
+    resolve_operating_hours,
 )
 from app.models import Project, ProjectBomItem
 from app.services.calculator import calculate_project_summary, compute_line_total, is_any_labor_item
@@ -447,7 +448,7 @@ def _extract_spec_cards(project: Project, summary: dict[str, Any]) -> list[dict[
         "SS316" if (feed_pump and "316" in feed_pump.item_name) else "SS304"
     )
     fp_kw = feed_pump.power_kw if (feed_pump and feed_pump.power_kw > 0) else 2.2
-    power_phase_lbl = "3ph x 380V" if field.get("power_supply", "3ph_380v") == "3ph_380v" else "1ph x 220V"
+    power_phase_lbl = _power_supply_label(field)
     cards.append(
         {
             "num": "1.1",
@@ -1711,10 +1712,19 @@ def _design_basis_tables(project: Project, summary: dict[str, Any], lang: str) -
     proj = project.projection_params_json or {}
     lab = project.lab_params_json or {}
 
+    op_hours = resolve_operating_hours(proj, project.field_notes_json)
     feed_flow = proj.get("feed_flow_m3h")
-    feed_flow_txt = _fmt_any(feed_flow) if feed_flow not in (None, "") else f"{project.capacity_m3_day / 12.0:.2f} (nominal)"
+    feed_flow_txt = (
+        _fmt_any(feed_flow)
+        if feed_flow not in (None, "")
+        else f"{resolve_fallback_feed_flow(project.capacity_m3_day, proj, project.field_notes_json):.2f} (nominal)"
+    )
     product_flow = proj.get("product_flow_m3h")
-    product_flow_txt = _fmt_any(product_flow) if product_flow not in (None, "") else f"{project.capacity_m3_day / 24.0:.2f} (nominal)"
+    product_flow_txt = (
+        _fmt_any(product_flow)
+        if product_flow not in (None, "")
+        else f"{project.capacity_m3_day / op_hours:.2f} (nominal)"
+    )
 
     raw_rows: list[tuple[str, str, str, bool]] = [
         (t["feed_flow"], "m3/jam", feed_flow_txt, False),

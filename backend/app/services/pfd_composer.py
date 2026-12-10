@@ -23,6 +23,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from app.constants import resolve_operating_hours
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
@@ -334,7 +335,8 @@ def extract_pfd_spec(project: Project, lang: str = "id") -> dict[str, Any]:
     lab = dict(project.lab_params_json or {})
 
     capacity = _num(project.capacity_m3_day)
-    flow_m3h = capacity / 24.0 if capacity else _num(proj.get("feed_flow_m3h"))
+    op_hours = resolve_operating_hours(proj, field)
+    flow_m3h = round(capacity / op_hours, 2) if capacity else _num(proj.get("feed_flow_m3h"))
     tds = _num(project.raw_tds_ppm) or _num(lab.get("tds_ppm"))
     system_type = (project.system_type or "BWRO").upper()
 

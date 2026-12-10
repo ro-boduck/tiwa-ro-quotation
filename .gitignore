@@ -38,3 +38,6 @@ Thumbs.db
 nul
 *.log
 *.tsbuildinfo
+
+# Local agent skills
+.agents/

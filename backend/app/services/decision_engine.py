@@ -892,6 +892,23 @@ _MODULE_TO_BOM_MATCHERS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 
+_MODULE_DEFAULT_INSERT: dict[str, tuple[str, str, str, float, str, float]] = {
+    "manganese_filter": ("11_FRP_MEDIA", "frp_media", "Manganese Greensand / Ferrolite + FRP Tank (Auto Valve)", 1.0, "set", 6500000.0),
+    "softener_filter": ("11_FRP_MEDIA", "frp_media", "Water Softener Cation Resin + Brine Tank + FRP", 1.0, "set", 7500000.0),
+    "h2s_aeration": ("11_FRP_MEDIA", "frp_media", "Aerator / Degasser Tray H2S", 1.0, "unit", 4500000.0),
+    "coagulant_dosing": ("12_CHEMICAL_DOSING", "dosing", "Coagulant PAC Dosing Pump + Tangki 100L", 1.0, "set", 4200000.0),
+    "oxidant_dosing": ("12_CHEMICAL_DOSING", "dosing", "Oxidant Dosing Pump + Tangki 100L", 1.0, "set", 4200000.0),
+    "sbs_dechlorination": ("12_CHEMICAL_DOSING", "dosing", "SBS Dechlorination Dosing Pump + Tangki 100L", 1.0, "set", 4200000.0),
+    "antiscalant_dosing": ("12_CHEMICAL_DOSING", "dosing", "Antiscalant Dosing Pump + Tangki 100L", 1.0, "set", 4200000.0),
+    "chlorine_dosing_pre": ("12_CHEMICAL_DOSING", "dosing", "Pre-Chlorine NaOCl Dosing Pump + Tangki 100L", 1.0, "set", 4200000.0),
+    "cip_system": ("13_CIP_SYSTEM", "cip", "CIP Tank 250 L + Manifold Isolasi CIP", 1.0, "set", 2500000.0),
+    "uv_sterilizer": ("14_UV_STERILIZER", "uv", "UV Sterilizer SS304", 1.0, "unit", 4500000.0),
+    "ozone_generator": ("16_CAT_OZONE_LAIN_LABOR", "ozone", "Ozone Generator + Venturi Injector", 1.0, "set", 12500000.0),
+    "product_tank": ("06_PRODUCT_TANK", "product_tank", "Tangki Produk PE + Level Switch", 1.0, "unit", 3500000.0),
+    "uf_system": ("08_HOUSING_CARTRIDGE", "uf", "Ultrafiltration (UF) Module Set", 1.0, "set", 9500000.0),
+}
+
+
 def sync_bom_with_active_modules(
     db: Session,
     project: Project,
@@ -899,6 +916,7 @@ def sync_bom_with_active_modules(
     new_modules: dict[str, Any],
 ) -> None:
     """Sync ProjectBomItem.is_active whenever PFD module toggles change."""
+    next_order = max((b.sort_order for b in project.bom_items), default=0) + 1
     for mod_key, (cat_code, keywords) in _MODULE_TO_BOM_MATCHERS.items():
         old_val = bool(old_modules.get(mod_key, False))
         new_val = bool(new_modules.get(mod_key, False))
@@ -910,6 +928,27 @@ def sync_bom_with_active_modules(
             and it.category_code == cat_code
             and (not keywords or any(kw in (it.item_name or "").lower() for kw in keywords))
         ]
-        for it in matched:
-            it.is_active = new_val
+        if matched:
+            for it in matched:
+                it.is_active = new_val
+        elif new_val and mod_key in _MODULE_DEFAULT_INSERT:
+            c_code, c_sub, d_name, d_qty, d_unit, d_cost = _MODULE_DEFAULT_INSERT[mod_key]
+            new_row = ProjectBomItem(
+                project_id=project.id,
+                section_type="RO_MAIN",
+                category_code=c_code,
+                category_name=CATEGORY_NAME_MAP.get(c_code, c_code),
+                subgroup=c_sub,
+                sort_order=next_order,
+                item_name=d_name,
+                qty=d_qty,
+                unit=d_unit,
+                unit_cost=d_cost,
+                shipping_cost=0.0,
+                price_status="ESTIMATE",
+                is_active=True,
+                specs_note="Ditambahkan otomatis dari toggle PFD (verifikasi harga/spesifikasi)",
+            )
+            next_order += 1
+            db.add(new_row)
     db.flush()

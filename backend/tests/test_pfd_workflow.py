@@ -288,7 +288,7 @@ def test_extract_spec_rich_finns_like():
     p = _rich_finns_like()
     spec = extract_pfd_spec(p)
 
-    assert spec["project"]["title"] == "BIOWATER\u2122 4 M\u00b3/HOUR BWRO (2000 PPM)"
+    assert spec["project"]["title"] == "BIOWATER\u2122 4.8 M\u00b3/HOUR BWRO (2000 PPM)"
     assert spec["project"]["company"] == "PT. TIRTAMAKMUR WISESA ABADI"
     assert "tiwa.co.id" in spec["project"]["website"]
     assert spec["project"]["proposal_no"] == "BWRO 103/IX/2026"
@@ -350,7 +350,7 @@ def test_extract_spec_minimal_ara_guling_like():
     p = _minimal_ara_guling_like()
     spec = extract_pfd_spec(p)
 
-    assert spec["project"]["title"] == "BIOWATER\u2122 1 M\u00b3/HOUR BWRO (477 PPM)"
+    assert spec["project"]["title"] == "BIOWATER\u2122 1.2 M\u00b3/HOUR BWRO (477 PPM)"
     assert spec["raw_tank"]["included"] is False
     assert spec["product_tank"]["included"] is True
     assert spec["instrumentation"]["tds_monitor"] is False

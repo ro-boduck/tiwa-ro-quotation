@@ -168,6 +168,19 @@ def _append_distribution_summary(ws_summary, project: Project, dist_last_row: in
     for c in range(1, 5):
         ws_summary.cell(r_grand, c).fill = fill_tot
 
+    ppn_rate = 0.11 if getattr(project, "include_ppn", True) else 0.0
+    r_ppn_all = r_grand + 1
+    r_incl_all = r_grand + 2
+    ws_summary.cell(r_ppn_all, 2, "PPN 11% Gabungan (RO + Distribusi)" if ppn_rate > 0 else "PPN Gabungan (Excluded / 0%)").font = font_bold
+    ws_summary.cell(r_ppn_all, 3, f"=ROUND(C{r_grand}*{ppn_rate},0)").number_format = rp_fmt
+    ws_summary.cell(r_ppn_all, 3).font = font_bold
+
+    ws_summary.cell(r_incl_all, 2, "GRAND TOTAL PENAWARAN (RO + DISTRIBUSI, Incl. PPN 11%)" if ppn_rate > 0 else "GRAND TOTAL PENAWARAN (RO + DISTRIBUSI, Excl. PPN)").font = font_sec
+    ws_summary.cell(r_incl_all, 3, f"=C{r_grand}+C{r_ppn_all}").number_format = rp_fmt
+    ws_summary.cell(r_incl_all, 3).font = font_sec
+    for c in range(1, 5):
+        ws_summary.cell(r_incl_all, c).fill = fill_tot
+
 
 def generate_hpp_excel(project: Project, out_path: Path | None = None) -> Path:
     """Export internal HPP & BoM workbook (.xlsx) using the standardized TiWA template."""

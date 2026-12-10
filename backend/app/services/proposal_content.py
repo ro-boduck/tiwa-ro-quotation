@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from app.config import ASSETS_MEDIA_DIR, UPLOADS_DIR
-from app.constants import CATEGORY_BLOCKS, DEFAULT_CLIENT_RESPONSIBILITIES
+from app.constants import (
+    CATEGORY_BLOCKS,
+    DEFAULT_CLIENT_RESPONSIBILITIES,
+    resolve_fallback_feed_flow,
+    resolve_operating_hours,
+)
 from app.models import Project, ProjectBomItem
 from app.services.calculator import (
     calculate_project_summary,
@@ -311,8 +316,17 @@ def build_design_basis_tables(project: Project, lang: str = "id") -> tuple[list[
         return wave if value in (None, "") else _fmt_any(value)
 
     feed_flow, product_flow = proj.get("feed_flow_m3h"), proj.get("product_flow_m3h")
-    feed_txt = _fmt_any(feed_flow) if feed_flow not in (None, "") else f"{project.capacity_m3_day / 12.0:.2f} (nominal)"
-    product_txt = _fmt_any(product_flow) if product_flow not in (None, "") else f"{project.capacity_m3_day / 24.0:.2f} (nominal)"
+    op_hours = resolve_operating_hours(proj, project.field_notes_json)
+    feed_txt = (
+        _fmt_any(feed_flow)
+        if feed_flow not in (None, "")
+        else f"{resolve_fallback_feed_flow(project.capacity_m3_day, proj, project.field_notes_json):.2f} (nominal)"
+    )
+    product_txt = (
+        _fmt_any(product_flow)
+        if product_flow not in (None, "")
+        else f"{project.capacity_m3_day / op_hours:.2f} (nominal)"
+    )
     concentrate_txt = wave
     if feed_flow not in (None, "") and product_flow not in (None, ""):
         try:
@@ -415,9 +429,15 @@ def extract_ro_component_sections(project: Project, lang: str = "id") -> list[di
                          "title_id": id_title, "title_en": en_title, "intro": en_intro if lang == "en" else id_intro,
                          "specs": specs, "images": [n for n in (_media_name(x) for x in images) if n]})
 
-    feed_flow = proj.get("feed_flow_m3h") or round(project.capacity_m3_day / 12.0, 2)
+    feed_flow = resolve_fallback_feed_flow(project.capacity_m3_day, proj, field)
     feed_pump = find_bom("10_POMPA_MOTOR", "feed") or find_bom("10_POMPA_MOTOR", "chlf")
-    hpp_pump = find_bom("10_POMPA_MOTOR", "hpp") or find_bom("10_POMPA_MOTOR", "cdmf") or find_bom("10_POMPA_MOTOR", "cdlf")
+    hpp_pump = (
+        find_bom("10_POMPA_MOTOR", "hpp")
+        or find_bom("10_POMPA_MOTOR", "cdmf")
+        or find_bom("10_POMPA_MOTOR", "cdlf")
+        or find_bom("10_POMPA_MOTOR", "high-pressure")
+        or find_bom("10_POMPA_MOTOR", "plunger")
+    )
     feed_name = feed_pump.item_name if feed_pump else ""
     fp_mat = "Duplex 2205" if "duplex" in feed_name.lower() else ("SS316" if "316" in feed_name else "SS304")
     fp_kw = feed_pump.power_kw if (feed_pump and feed_pump.power_kw > 0) else 2.2
@@ -445,12 +465,26 @@ def extract_ro_component_sections(project: Project, lang: str = "id") -> list[di
         add("dosing", dosing, ["dosing_pump.png"])
 
     if mods.get("cartridge_filter", True):
-        add("cartridge", [sp("quantity", "1 set"), sp("micron", "5 Micron & 1 Micron"),
-                          sp("flow", f"{_fmt_any(feed_flow)} m3/jam"),
-                          sp("housing", '40"' if project.capacity_m3_day >= 20 else '20" Big Blue')], ["cartridge_filter.png"])
+        cart_item = find_bom("08_HOUSING_CARTRIDGE", "housing") or find_bom("08_HOUSING_CARTRIDGE", "cartridge")
+        cart_name_low = (cart_item.item_name or "").lower() if cart_item else ""
+        cart_size_lbl = (
+            '40"'
+            if ("40" in cart_name_low and "big blue" not in cart_name_low)
+            else ('20" Big Blue' if cart_item else ('40"' if feed_flow > 3.0 else '20" Big Blue'))
+        )
+        add(
+            "cartridge",
+            [
+                sp("quantity", "1 set"),
+                sp("micron", "5 Micron & 1 Micron"),
+                sp("flow", f"{_fmt_any(feed_flow)} m3/jam"),
+                sp("housing", cart_size_lbl),
+            ],
+            ["cartridge_filter.png"],
+        )
 
     hpp_name = hpp_pump.item_name if hpp_pump else ""
-    hpp_mat = "SS316" if "316" in hpp_name else ("Duplex 2205" if "duplex" in hpp_name.lower() else "SS304")
+    hpp_mat = "Duplex 2205" if "duplex" in hpp_name.lower() else ("SS316" if "316" in hpp_name else "SS304")
     hpp_kw = hpp_pump.power_kw if (hpp_pump and hpp_pump.power_kw > 0) else 4.5
     add("hpp", [sp("quantity", f"{int(hpp_pump.qty) if hpp_pump else 1} unit"), sp("brand", "CNP or equal"),
                 sp("flow", f"{_fmt_any(feed_flow)} m3/jam"), sp("pressure", f"{_fmt_any(proj.get('feed_pressure_bar', 12))} bar"),
