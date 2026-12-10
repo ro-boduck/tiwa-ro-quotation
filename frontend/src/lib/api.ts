@@ -183,6 +183,13 @@ export const api = {
     req<Project>(`/api/projects/${projectId}/bom/${bomId}`, { method: "DELETE" }),
   regenerateBom: (projectId: number) =>
     req<Project>(`/api/projects/${projectId}/regenerate-bom`, { method: "POST" }),
+  getCopilotSuggestions: (projectId: number, refreshAi = false) =>
+    req<{
+      suggestions: Array<{ label: string; command: string; reason?: string }>;
+      source: string;
+    }>(
+      `/api/projects/${projectId}/copilot/suggestions${refreshAi ? "?refresh_ai=true" : ""}`
+    ),
   runCopilot: (projectId: number, instruction: string, dryRun = false, crawlPlanId?: string) =>
     req<{
       reply: string;
@@ -192,6 +199,9 @@ export const api = {
       crawl_plan_id?: string | null;
       crawl_steps?: CrawlTraceStep[];
       web_candidates?: MarketplaceSearchResponse["candidates"];
+      subtotal_before?: number | null;
+      subtotal_after?: number | null;
+      reasoning?: string | null;
       project: Project;
     }>(`/api/projects/${projectId}/copilot`, {
       method: "POST",
@@ -239,7 +249,14 @@ export const api = {
     if (docId) sp.set("doc_id", docId);
     return req<RagSourceChunk[]>(`/api/knowledge/search?${sp.toString()}`);
   },
-  ragQuery: (payload: { query: string; project_id?: number; doc_id?: string; top_k?: number }) =>
+  ragQuery: (payload: {
+    query: string;
+    project_id?: number;
+    doc_id?: string;
+    top_k?: number;
+    reasoning_effort?: string;
+    enable_generative_ui?: boolean;
+  }) =>
     req<RagQueryResponse>("/api/knowledge/query", {
       method: "POST",
       body: JSON.stringify(payload),

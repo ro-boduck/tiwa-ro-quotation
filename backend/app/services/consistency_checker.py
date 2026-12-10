@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from app.config import load_settings
@@ -77,8 +78,22 @@ def run_consistency_audit(
         # Verify HPP pressure vs head consistency
         feed_bar = float(proj.get("feed_pressure_bar") or 0)
         if feed_bar > 0 and len(pump_items) >= 2:
-            hpp_text = " ".join((p.item_name + " " + p.specs_note) for p in pump_items)
-            if "bar" in hpp_text.lower() or "head" in hpp_text.lower():
+            req_hpp_head = feed_bar * 10.2
+            hpp_item = next((p for p in pump_items if any(k in p.item_name.lower() for k in ("hpp", "cdmf", "cdlf", "plunger"))), None)
+            actual_head = None
+            if hpp_item:
+                m_h = re.search(r"(?:@|head)\s*([\d.]+)\s*m", hpp_item.item_name, re.I)
+                if m_h:
+                    actual_head = float(m_h.group(1))
+            if actual_head is not None and actual_head < req_hpp_head * 0.90:
+                add_check(
+                    "HPP_HEAD_UNDERSIZED",
+                    "Engineering",
+                    "CRITICAL",
+                    f"Head aktual HPP ({actual_head:.1f}m) < 90% kebutuhan sistem ({req_hpp_head:.1f}m untuk {feed_bar:.1f} bar).",
+                    "10_POMPA_MOTOR",
+                )
+            else:
                 add_check("PUMP_POWER_SYNC", "Engineering", "PASS", f"Total daya pompa RO {summary['ro_main_pump_kw']:.2f} kW (SEC {summary.get('sec_kwh_m3', 0):.2f} kWh/m3).", "10_POMPA_MOTOR")
 
     # 2. Membrane & Pressure Vessel synchronization
@@ -132,6 +147,56 @@ def run_consistency_audit(
         add_check("MISSING_PRV", "Safety", "CRITICAL", "Pressure Relief Valve (PRV) / Safety Valve belum ada pada kategori 15_INSTRUMENT_VALVE.", "15_INSTRUMENT_VALVE")
     if "tds" in inst_text and ("relief" in inst_text or "prv" in inst_text or "safety valve" in inst_text):
         add_check("SAFETY_INSTRUMENTS_OK", "Safety", "PASS", "TDS Monitor dan Pressure Relief Valve tersedia.", "15_INSTRUMENT_VALVE")
+
+    # 4B. Needle Valve, Motorized Valve sizing, & Pressure Gauge count
+    if "needle valve" not in inst_text and "concentrate control valve" not in inst_text:
+        add_check("MISSING_NEEDLE_VALVE", "Safety", "CRITICAL", "Needle Valve / Concentrate Control Valve belum ada pada kategori 15_INSTRUMENT_VALVE.", "15_INSTRUMENT_VALVE")
+
+    mv_items = [i for i in ro_items if i.category_code == "15_INSTRUMENT_VALVE" and "motorized" in i.item_name.lower()]
+    for mv in mv_items:
+        if any(tok in mv.item_name.lower() for tok in ("g1/2", '1/2"', "dn15")):
+            add_check("UNDERSIZED_MOTORIZED_VALVE", "Engineering", "CRITICAL", f"Motorized Valve terlalu kecil ({mv.item_name}); minimal 3/4 inch untuk jalur flushing RO.", "15_INSTRUMENT_VALVE")
+
+    pg_total_qty = sum(float(i.qty) for i in ro_items if i.category_code == "15_INSTRUMENT_VALVE" and "pressure gauge" in i.item_name.lower())
+    if pg_total_qty < 4:
+        add_check("INSUFFICIENT_PRESSURE_GAUGE", "Engineering", "WARNING", f"Jumlah total Pressure Gauge hanya {pg_total_qty:g} unit (minimal 4 unit untuk memantau delta-P pre-treatment & HPP).", "15_INSTRUMENT_VALVE")
+
+    # 4C. Pipe vs Fitting DN Compatibility (PVC & PPR HPP)
+    def _extract_inch_size(name: str) -> str | None:
+        m_sz = re.search(r'(\d+\s+\d/\d|\d/\d|\d+)\s*(?:"|inch|in\b)', name, re.I)
+        return m_sz.group(1).strip() if m_sz else None
+
+    for cat_code_chk, label_chk in (("02_PIPA_PVC", "PVC"), ("05_MATERIAL_PPR_HPP", "PPR HPP")):
+        cat_rows = [i for i in ro_items if i.category_code == cat_code_chk]
+        pipe_row = next((i for i in cat_rows if "pipa" in i.item_name.lower()), None)
+        pipe_sz = _extract_inch_size(pipe_row.item_name) if pipe_row else None
+        if pipe_sz:
+            for fit in cat_rows:
+                lname = fit.item_name.lower()
+                if fit is pipe_row or any(skip in lname for skip in ("reducer", "lem", "ruglue", "rutape", "tape", "air release")):
+                    continue
+                fit_sz = _extract_inch_size(fit.item_name)
+                if fit_sz and fit_sz != pipe_sz:
+                    add_check(
+                        "PIPE_FITTING_DN_MISMATCH",
+                        "Engineering",
+                        "CRITICAL",
+                        f"Ukuran fitting {label_chk} ({fit.item_name}) tidak cocok dengan pipa utama ({pipe_sz}\").",
+                        cat_code_chk,
+                    )
+                    break
+
+    # 4D. Stainless Skid + Cat Jotun Conflict
+    skid_text = " ".join(i.item_name.lower() for i in ro_items if i.category_code == "01_SKID")
+    has_ss_skid = ("hollow ss" in skid_text or "ss304" in skid_text or "ss316" in skid_text) and "carbon steel" not in skid_text
+    paint_items = [i for i in ro_items if i.category_code == "16_CAT_OZONE_LAIN_LABOR" and any(k in i.item_name.lower() for k in ("jotamastic", "hardtop", "thinner", "cat "))]
+    if has_ss_skid and paint_items:
+        add_check("SS_SKID_PAINT_CONFLICT", "Engineering", "WARNING", "Rangka skid menggunakan Stainless Steel, namun BoM masih memasukkan Cat Jotun / Thinner.", "16_CAT_OZONE_LAIN_LABOR")
+
+    # 4E. Duplicate Oxidant + Pre-Chlorine Dosing
+    dosing_text = " ".join(i.item_name.lower() for i in ro_items if i.category_code == "12_CHEMICAL_DOSING")
+    if "oxidant" in dosing_text and "pre-chlorine" in dosing_text:
+        add_check("DUPLICATE_OXIDANT_DOSING", "Engineering", "WARNING", "Terdapat duplikasi unit dosing Oxidant dan Pre-Chlorine secara bersamaan.", "12_CHEMICAL_DOSING")
 
     # 5. Pre-treatment media alignment
     media_text = " ".join(i.item_name.lower() for i in ro_items if i.category_code == "11_FRP_MEDIA")

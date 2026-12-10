@@ -3,17 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import {
-  BookOpen,
-  FilePlus2,
-  Folder,
-  KeyRound,
-  LogOut,
-  Menu,
-  Package,
-  Settings,
-  X,
-} from "lucide-react";
+import { Menu, X } from "lucide-react";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import KubaiBookOpen from "kubai-icons-react/icons/book-open";
+import KubaiFolder from "kubai-icons-react/icons/folder";
+import KubaiKeyRound from "kubai-icons-react/icons/key-round";
+import KubaiLogOut from "kubai-icons-react/icons/log-out";
+import KubaiNotebookPen from "kubai-icons-react/icons/notebook-pen";
+import KubaiPackage from "kubai-icons-react/icons/package";
+import KubaiSettings from "kubai-icons-react/icons/settings";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import { AuthUser } from "@/lib/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -35,16 +33,16 @@ import { TiwaEmblem } from "./YugaGraphics";
 type NavItem = {
   href: string;
   label: string;
-  icon: typeof Folder;
+  icon: KubaiIconComponent;
   developerOnly?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Daftar Proyek", icon: Folder },
-  { href: "/projects/new", label: "Buat Penawaran", icon: FilePlus2 },
-  { href: "/catalog", label: "Katalog Komponen", icon: Package },
-  { href: "/knowledge", label: "Manual FilmTec™", icon: BookOpen },
-  { href: "/settings", label: "API & Konfigurasi", icon: Settings, developerOnly: true },
+  { href: "/", label: "Daftar Proyek", icon: KubaiFolder },
+  { href: "/projects/new", label: "Buat Penawaran", icon: KubaiNotebookPen },
+  { href: "/catalog", label: "Katalog Komponen", icon: KubaiPackage },
+  { href: "/knowledge", label: "Manual FilmTec™", icon: KubaiBookOpen },
+  { href: "/settings", label: "API & Konfigurasi", icon: KubaiSettings, developerOnly: true },
 ];
 
 type SidebarContextValue = {
@@ -228,18 +226,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    data-kubai-trigger
                     onClick={() => setSidebarOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[9px] text-[13.5px] transition-all border ${
+                    className={`flex items-center gap-2.5 min-h-[42px] px-3 rounded-[9px] text-[13.5px] transition-all border ${
                       active
                         ? "bg-gradient-to-b from-white to-[#EEF2FF] text-[#3B3E95] border-[#C7D2FE] font-semibold shadow-[0_1.5px_3px_rgba(59,62,149,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]"
                         : "border-transparent text-[#475569] font-medium hover:bg-white/75 hover:border-[#E2E8F0] hover:text-[#0F172A]"
                     }`}
                   >
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${active ? "text-[#3B3E95]" : "text-[#64748B]"}`}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
+                      size={20}
+                      color={active ? "#3B3E95" : "#64748B"}
+                      trigger="parent"
+                      className="shrink-0"
                     />
                     <span>{item.label}</span>
                   </Link>
@@ -273,12 +273,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   variant="outline"
                   size="icon-sm"
+                  data-kubai-trigger
                   onClick={handleLogout}
                   aria-label="Keluar dari akun"
                   title="Keluar"
                   className="rounded-[8px]"
                 >
-                  <LogOut className="w-[15px] h-[15px]" strokeWidth={1.75} aria-hidden="true" />
+                  <KubaiLogOut size={18} color="#475569" trigger="parent" />
                 </Button>
               </>
             ) : (
@@ -313,9 +314,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <form onSubmit={handleLogin} className="space-y-4">
                 <CardHeader className="px-6 pb-0">
                   <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="flex items-center gap-2.5 text-[15.5px] text-[#0F172A]">
-                      <span className="w-8 h-8 rounded-[9px] bg-gradient-to-b from-[#EEF2FF] to-[#E0E7FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#3B3E95]">
-                        <KeyRound className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    <CardTitle data-kubai-trigger className="flex items-center gap-2.5 text-[15.5px] text-[#0F172A]">
+                      <span className="w-8 h-8 rounded-[9px] bg-gradient-to-b from-[#EEF2FF] to-[#E0E7FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center">
+                        <KubaiKeyRound size={20} color="#3B3E95" trigger="parent" />
                       </span>
                       <h2 id="tiwa-login-title">Masuk TiWA BIOWATER™</h2>
                     </CardTitle>

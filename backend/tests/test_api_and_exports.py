@@ -24,10 +24,14 @@ def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
         finns = next(p for p in projects if p["proposal_no"] == "BWRO 103/IX/2026")
         pid = finns["id"]
 
-        # 2. Export PFD SVG, PFD PNG, Excel HPP, Proposal DOCX & PDF on seeded Finns project
+        # 2. Export PFD SVG, PFD Draw.io, PFD PNG, Excel HPP, Proposal DOCX & PDF on seeded Finns project
         r_svg = client.get(f"/api/projects/{pid}/export/pfd.svg", headers=headers)
         assert r_svg.status_code == 200
         assert "<svg" in r_svg.text
+
+        r_drawio = client.get(f"/api/projects/{pid}/export/pfd.drawio", headers=headers)
+        assert r_drawio.status_code == 200
+        assert "<mxfile" in r_drawio.text
 
         r_png = client.get(f"/api/projects/{pid}/export/pfd.png", headers=headers)
         assert r_png.status_code == 200
@@ -68,6 +72,10 @@ def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
         r_pdf = client.get(f"/api/projects/{pid}/export/proposal.pdf", headers=headers)
         assert r_pdf.status_code == 200
         assert r_pdf.content[:4] == b"%PDF"
+
+        r_pdf_en = client.get(f"/api/projects/{pid}/export/proposal.pdf?lang=en", headers=headers)
+        assert r_pdf_en.status_code == 200
+        assert r_pdf_en.content[:4] == b"%PDF"
 
         # 3. Create new custom project with High TDS (4500 ppm) & verify Zero-Price Guardrail + Co-Pilot
         create_res = client.post(
@@ -355,3 +363,19 @@ def test_extract_documents_multiple_projection_and_lab_files(tmp_path: Path, mon
         assert merged_lab["sdi"] == 2.8
         assert merged_lab["matched_fields_count"] == 6
         assert len(merged_lab["lab_image_paths"]) == 2
+
+        # 5. Extra / non-standard lab parameters (e.g. Arsenic, Nitrate, EC) are detected & merged dynamically
+        extra_lab_pdf = _pdf_with_text("Arsenic (As) 0.045 mg/L\nNitrate 18.5 mg/L\nConductivity 1450 uS/cm\n")
+        extra_res = client.post(
+            "/api/projects/extract-documents",
+            files=[("lab_files", ("heavy_metals.pdf", extra_lab_pdf, "application/pdf"))],
+            headers=headers,
+        )
+        assert extra_res.status_code == 200
+        extra_body = extra_res.json()
+        assert extra_body["lab_files"][0]["status"] == "uploaded"
+        extras = extra_body["lab_params"]["extra_parameters"]
+        extra_keys = {e["key"]: e for e in extras}
+        assert extra_keys["arsenic_ppm"]["value"] == 0.045
+        assert extra_keys["nitrate_ppm"]["value"] == 18.5
+        assert extra_keys["ec_us_cm"]["value"] == 1450.0

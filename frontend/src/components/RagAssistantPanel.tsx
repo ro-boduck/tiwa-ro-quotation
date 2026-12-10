@@ -23,12 +23,15 @@ import {
   RagQueryResponse,
   RagSourceChunk,
   RagStatsResponse,
+  RagThinkingLevel,
+  RagUiWidget,
   RagUploadStatusResponse,
 } from "@/lib/types";
 import { useWorkspaceShell } from "./AppShell";
 import { TiwaEmblem } from "./YugaGraphics";
 import { ReasoningBranch } from "@/components/ui/branching-reasoning-chat-input";
 import { RagComposer } from "@/components/rag/rag-composer";
+import { RagGenerativeWidgets } from "@/components/rag/rag-generative-ui";
 import {
   RagMarkdownContent,
   formatIeeeReference,
@@ -46,6 +49,7 @@ type RagChatTurn = {
   mode: string;
   keyTakeaways: string[];
   sources: RagSourceChunk[];
+  uiWidgets?: RagUiWidget[];
   error?: string | null;
 };
 
@@ -207,6 +211,10 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
   const [hydrated, setHydrated] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [docIdFilter, setDocIdFilter] = React.useState<string>("");
+  const [thinkingLevel, setThinkingLevel] =
+    React.useState<RagThinkingLevel>("high");
+  const [generativeUiEnabled, setGenerativeUiEnabled] =
+    React.useState<boolean>(true);
   const [showDocsDrawer, setShowDocsDrawer] = React.useState(false);
 
   const [expandedBranches, setExpandedBranches] = React.useState<
@@ -388,6 +396,8 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         project_id: project?.id,
         doc_id: docIdFilter || undefined,
         top_k: 5,
+        reasoning_effort: thinkingLevel,
+        enable_generative_ui: generativeUiEnabled,
       });
 
       if (activeRunRef.current?.id !== currentRunId || !isMountedRef.current) {
@@ -399,6 +409,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         res.answer,
         res.sources
       );
+      const widgets = Array.isArray(res.ui_widgets) ? res.ui_widgets : [];
 
       if (reducedMotion || mappedBranches.length === 0) {
         updateTurn(turnId, (t) => ({
@@ -409,6 +420,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
           mode: res.mode,
           keyTakeaways: res.key_takeaways,
           sources: res.sources,
+          uiWidgets: widgets,
         }));
         activeRunRef.current = null;
         return;
@@ -420,6 +432,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
         mode: res.mode,
         keyTakeaways: res.key_takeaways,
         sources: res.sources,
+        uiWidgets: widgets,
       }));
 
       schedule(260, () => {
@@ -538,33 +551,45 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
     pollTimerRef.current = window.setTimeout(pollOnce, 1200);
   };
 
-  const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadPdfList = async (files: File[]) => {
+    if (files.length === 0) return;
     setUploading(true);
     setUploadMsg(null);
     setUploadErr(null);
     setUploadJob(null);
+    setShowDocsDrawer(true);
     clearPollTimer();
     try {
-      const meta = await api.ragUpload(file, uploadTitle.trim() || undefined);
+      let lastMeta: Awaited<ReturnType<typeof api.ragUpload>> | null = null;
+      let lastFileName = files[0].name;
+      for (const file of files) {
+        lastFileName = file.name;
+        lastMeta = await api.ragUpload(
+          file,
+          files.length === 1 ? uploadTitle.trim() || undefined : undefined
+        );
+      }
       setUploadTitle("");
-      setUploadMsg(
-        `Berhasil mengindeks "${meta.doc_title}" (${meta.total_pages} halaman, ${meta.chunk_count} bagian).`
-      );
-      loadStats();
-      if (meta.job_id && meta.status && meta.status !== "ready") {
-        setUploadJob({
-          job_id: meta.job_id,
-          doc_id: meta.doc_id,
-          filename: file.name,
-          status: meta.status,
-          total_chunks: meta.chunk_count,
-          embedded_chunks: 0,
-          error_message: null,
-          updated_at: null,
-        });
-        startUploadPolling(meta.job_id, meta.doc_title);
+      if (lastMeta) {
+        setUploadMsg(
+          files.length === 1
+            ? `Berhasil mengindeks "${lastMeta.doc_title}" (${lastMeta.total_pages} halaman, ${lastMeta.chunk_count} bagian).`
+            : `Berhasil mengunggah ${files.length} dokumen PDF ke basis pengetahuan RAG.`
+        );
+        loadStats();
+        if (lastMeta.job_id && lastMeta.status && lastMeta.status !== "ready") {
+          setUploadJob({
+            job_id: lastMeta.job_id,
+            doc_id: lastMeta.doc_id,
+            filename: lastFileName,
+            status: lastMeta.status,
+            total_chunks: lastMeta.chunk_count,
+            embedded_chunks: 0,
+            error_message: null,
+            updated_at: null,
+          });
+          startUploadPolling(lastMeta.job_id, lastMeta.doc_title);
+        }
       }
     } catch (err: unknown) {
       setUploadErr(
@@ -572,8 +597,14 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
       );
     } finally {
       setUploading(false);
-      e.target.value = "";
     }
+  };
+
+  const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+    await uploadPdfList(picked);
   };
 
   const handleDeleteDoc = async (doc: RagDocumentMeta) => {
@@ -777,7 +808,7 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
 
       {/* Main Content Area: Centered Welcome vs Multi-Turn Conversation */}
       {turns.length === 0 ? (
-        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-10 flex flex-col items-center justify-center">
+        <div className="scrollbar-none flex-1 overflow-y-auto px-4 sm:px-8 py-8 flex flex-col items-center justify-center">
           <div className="w-full max-w-[740px] flex flex-col items-center text-center">
             <h2 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] text-[#3B3E95]">
               Asisten Teknis DuPont FilmTec™
@@ -798,7 +829,16 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                 onDocIdFilterChange={setDocIdFilter}
                 stats={stats}
                 canUpload={canUpload}
+                uploading={uploading}
+                onDirectUploadFiles={uploadPdfList}
                 onOpenDocuments={() => setShowDocsDrawer(true)}
+                thinkingLevel={thinkingLevel}
+                onThinkingLevelChange={setThinkingLevel}
+                generativeUiEnabled={generativeUiEnabled}
+                onToggleGenerativeUi={() =>
+                  setGenerativeUiEnabled((prev) => !prev)
+                }
+                menuPlacement="down"
                 contextLabel={contextLabel}
               />
             </div>
@@ -1027,6 +1067,9 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                             }
                           />
 
+                          {/* Generative UI Interactive Widgets */}
+                          <RagGenerativeWidgets widgets={turn.uiWidgets} />
+
                           {/* Key Takeaways */}
                           {turn.keyTakeaways.length > 0 && (
                             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 space-y-1.5 max-w-[65ch]">
@@ -1205,7 +1248,15 @@ export function RagAssistantPanel({ project }: { project?: Project | null }) {
                 onDocIdFilterChange={setDocIdFilter}
                 stats={stats}
                 canUpload={canUpload}
+                uploading={uploading}
+                onDirectUploadFiles={uploadPdfList}
                 onOpenDocuments={() => setShowDocsDrawer((v) => !v)}
+                thinkingLevel={thinkingLevel}
+                onThinkingLevelChange={setThinkingLevel}
+                generativeUiEnabled={generativeUiEnabled}
+                onToggleGenerativeUi={() =>
+                  setGenerativeUiEnabled((prev) => !prev)
+                }
                 contextLabel={contextLabel}
                 placeholder="Tanya pertanyaan lanjutan atau ketik topik baru..."
               />

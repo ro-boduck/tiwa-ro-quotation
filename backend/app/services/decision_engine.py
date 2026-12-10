@@ -5,7 +5,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.constants import CATEGORY_NAME_MAP, DEFAULT_ACTIVE_MODULES
+from app.constants import (
+    CATEGORY_NAME_MAP,
+    DEFAULT_ACTIVE_MODULES,
+    resolve_fallback_feed_flow,
+)
 from app.models import MasterItem, Project, ProjectBomItem
 from app.services.calculator import calculate_project_summary
 from app.services.extractor_llm import call_gemini_decision_sync
@@ -69,8 +73,8 @@ def _estimate_media_liters(feed_flow_m3h: float) -> tuple[str, int]:
 def _calculate_hydraulic_filter_sizing(feed_flow_m3h: float, frp_label: str, media_liters: int) -> dict[str, Any]:
     """Compute hydraulic filtration velocity (v = Q / A in m/h) and EBCT (minutes)."""
     import re
-    m = re.search(r"FRP\s+(\d{2})", frp_label)
-    dia_in = int(m.group(1)) if m else 24
+    m = re.search(r"FRP\s+(\d{3,4})", frp_label)
+    dia_in = int(m.group(1)[:-2]) if m else 24
     dia_m = dia_in * 0.0254
     area_m2 = math.pi * ((dia_m / 2.0) ** 2)
     velocity_m_h = round(feed_flow_m3h / max(area_m2, 0.01), 2)
@@ -116,19 +120,20 @@ def evaluate_process_rules(
     raw_tds = float(lab_params.get("tds_ppm") or projection_params.get("feed_tds_ppm") or 2000.0)
     is_coastal = bool(field_notes.get("is_coastal_corrosive", False))
     include_dist = bool(field_notes.get("include_distribution_system", False))
+    bdl_set = set(lab_params.get("below_detection_params") or [])
+    effective_iron = 0.0 if "iron_ppm" in bdl_set else iron
+    effective_mn = 0.0 if "manganese_ppm" in bdl_set else manganese
 
     if (turbidity is not None and float(turbidity) > 10.0) or source_water == "SURFACE":
         modules["coagulant_dosing"] = True
         modules["sand_filter"] = True
         reasons.append(f"Turbidity {turbidity or '>10'} NTU / Air Permukaan -> Coagulant PAC Dosing + Silica Sand Filter diaktifkan.")
-    elif turbidity is None or float(turbidity) >= 0.5:
-        modules["sand_filter"] = True
-        if turbidity is not None and float(turbidity) > 1.0:
-            reasons.append(f"Turbidity {turbidity} NTU (> 1 NTU) -> Silica Sand Filter diaktifkan.")
-        else:
-            reasons.append("Silica Sand Filter diaktifkan sebagai pre-treatment standar RO untuk proteksi partikel tersuspensi.")
-    else:
+    elif source_water == "PDAM" and turbidity is not None and float(turbidity) < 0.5 and (sdi is not None and float(sdi) < 2.0):
         modules["sand_filter"] = False
+        reasons.append("Air baku PDAM sangat jernih (Turbidity < 0.5 NTU & SDI < 2.0) -> Silica Sand Filter opsional.")
+    else:
+        modules["sand_filter"] = True
+        reasons.append("Silica Sand Filter diaktifkan sebagai proteksi mekanis standar RO terhadap partikel tersuspensi.")
 
     if (sdi is not None and float(sdi) > 4.0):
         modules["uf_system"] = True
@@ -138,11 +143,11 @@ def evaluate_process_rules(
         modules["h2s_aeration"] = True
         reasons.append(f"H2S {h2s} ppm (> 0.05 ppm) -> Aerasi / Degasser Tray H2S diaktifkan.")
 
-    if (iron is not None and float(iron) > 0.05) or (manganese is not None and float(manganese) > 0.05):
+    if (effective_iron is not None and float(effective_iron) > 0.1) or (effective_mn is not None and float(effective_mn) > 0.05):
         modules["oxidant_dosing"] = True
         modules["manganese_filter"] = True
         reasons.append(
-            f"Fe={iron or 0} ppm / Mn={manganese or 0} ppm (> 0.05 ppm batas fouling membran RO) -> Oxidant Dosing + Manganese Greensand / Ferrolite diaktifkan."
+            f"Fe={effective_iron or 0} ppm / Mn={effective_mn or 0} ppm (di atas ambang fouling RO) -> Oxidant Dosing + Manganese Greensand / Ferrolite diaktifkan."
         )
     else:
         modules["oxidant_dosing"] = False
@@ -180,6 +185,16 @@ def evaluate_process_rules(
         modules["ozone_generator"] = False
         reasons.append(f"Coliform {coliform} CFU/100ml (> 0) -> Pre-Chlorine & UV Sterilizer diaktifkan (Ozone opsional manual).")
 
+    # Deduplikasi peran oksidator hulu (Oxidant vs Pre-Chlorine)
+    if modules.get("oxidant_dosing") and modules.get("chlorine_dosing_pre"):
+        modules["oxidant_dosing"] = False
+        reasons.append("Oxidant Dosing digabungkan ke Pre-Chlorine Dosing (1 unit NaOCl hulu untuk oksidasi & desinfeksi).")
+    # Pastikan proteksi deklorinasi aktif bila ada oksidator/klorin hulu
+    if modules.get("chlorine_dosing_pre") or modules.get("oxidant_dosing"):
+        if not modules.get("carbon_filter") and not modules.get("sbs_dechlorination"):
+            modules["carbon_filter"] = True
+            reasons.append("Activated Carbon Filter dikunci aktif sebagai proteksi deklorinasi hulu membran RO.")
+
     if include_dist:
         modules["distribution_pump"] = True
         modules["uv_sterilizer"] = True
@@ -194,7 +209,7 @@ def evaluate_process_rules(
     elif wetted_material == "SS316":
         reasons.append(f"TDS {raw_tds:.0f} ppm / Cl={chloride or 0} ppm / Area Pesisir -> Material basah pompa & valve dikunci ke SS316.")
     else:
-        reasons.append(f"TDS {raw_tds:.0f} ppm (< 3000) & Klorida aman -> Pompa utama menggunakan SS304 (Permeate tetap SS316).")
+        reasons.append(f"TDS {raw_tds:.0f} ppm (< 3000) & Klorida aman -> Pompa utama SS304 (Permeate PPR PN16 kecuali diminta SS316).")
 
     # Hydraulic sizing & Silica scaling warnings
     frp_label, media_liters = _estimate_media_liters(feed_flow)
@@ -284,7 +299,10 @@ def evaluate_process_rules(
         "softener_filter": {"type": "noul", "instructions": "Should Cation Resin Water Softener FRP be activated because Hardness >= 150 ppm CaCO3?"},
         "manganese_filter": {"type": "noul", "instructions": "Should Manganese filter + oxidant be activated because Fe > 0.05 ppm or Mn > 0.05 ppm?"},
     }
-    decision_scores = call_gemini_decision_sync(decision_input, decision_questions)
+    from app.config import load_settings
+    decision_scores = None
+    if bool(getattr(load_settings(), "enable_llm_decision_audit", False)):
+        decision_scores = call_gemini_decision_sync(decision_input, decision_questions)
 
     try:
         from app.services.rag_knowledge import retrieve_project_engineering_refs
@@ -349,15 +367,20 @@ def _select_frp_vessel(db: Session, feed_flow_m3h: float, variant: str = "FILTER
 
 
 def _select_pump(db: Session, pump_role: str, flow_m3h: float, head_m: float, material: str) -> tuple[str, float, float, str]:
-    """Select Feed or HPP pump matching Q >= flow_m3h, H >= head_m, hydraulic shaft kW, and material."""
+    """Select Feed or HPP pump matching Q >= flow_m3h, H >= head_m, realistic efficiency, and material."""
     mat_factor = 1.85 if material == "Duplex 2205" else (1.35 if material == "SS316" else 1.0)
-    shaft_kw = round((flow_m3h * (head_m / 10.2)) / (36.0 * 0.78), 2)
+    eff = 0.48 if flow_m3h <= 2.5 else (0.62 if flow_m3h <= 8.0 else 0.75)
+    shaft_kw = round((flow_m3h * (head_m / 10.2)) / (36.0 * eff), 2)
 
     if pump_role == "FEED":
-        if flow_m3h <= 2.5:
-            base_name = f"Feed Pump CNP CHLF 2-40 (2 m3/h @ 32m, 0.55kW, {material})"
-            base_cost = 4200000.0
-            kw = 0.55
+        if flow_m3h <= 1.2:
+            base_name = f"Feed Pump CNP CHLF 2-50 (2 m3/h @ 40m, 0.75kW, {material})"
+            base_cost = 4650000.0
+            kw = 0.75
+        elif flow_m3h <= 2.5:
+            base_name = f"Feed Pump CNP CHLF 2-50 (2 m3/h @ 40m, 0.75kW, {material})"
+            base_cost = 4650000.0
+            kw = 0.75
         elif flow_m3h <= 5.5:
             base_name = f"Feed Pump CNP CHLF 4-50 (4 m3/h @ 40m, 1.1kW, {material})"
             base_cost = 6800000.0
@@ -367,11 +390,15 @@ def _select_pump(db: Session, pump_role: str, flow_m3h: float, head_m: float, ma
             base_cost = 13975000.0
             kw = 2.4
         base_cost = round(base_cost * mat_factor, 2)
-        basis_note = f"Q={flow_m3h:.1f} m3/h @ H={head_m:.0f}m (Shaft {shaft_kw:.2f}kW -> Motor {kw:.2f}kW, {material})"
+        basis_note = f"Q={flow_m3h:.2f} m3/h @ H={head_m:.0f}m (Shaft {shaft_kw:.2f}kW -> Motor {kw:.2f}kW, {material})"
         return base_name, base_cost, kw, basis_note
 
     # High-Pressure Pump (hydraulic kW + safety factor)
-    if flow_m3h <= 2.5 and head_m <= 105 and shaft_kw * 1.15 <= 1.1:
+    if flow_m3h <= 1.2 and head_m <= 125 and shaft_kw * 1.15 <= 1.1:
+        base_name = f"HPP Pump CNP CDMF 1-17 (1 m3/h @ 120m, 1.1kW, {material})"
+        base_cost = 7600000.0 * mat_factor
+        kw = 1.1
+    elif flow_m3h <= 2.5 and head_m <= 105 and shaft_kw * 1.15 <= 1.5:
         base_name = f"HPP Pump CNP CDLF 2-13 (2 m3/h @ 95m, 1.1kW, {material})"
         base_cost = 7800000.0 * mat_factor
         kw = 1.1
@@ -391,7 +418,7 @@ def _select_pump(db: Session, pump_role: str, flow_m3h: float, head_m: float, ma
         kw = max(15.0, round(shaft_kw * 1.2, 1))
         base_name = f"SWRO High-Pressure Plunger / Multistage Pump {flow_m3h:.1f}m3/h @ {head_m:.0f}m {kw:.1f}kW {material}"
         base_cost = 65000000.0 * mat_factor
-    basis_note = f"Q={flow_m3h:.1f} m3/h @ H={head_m:.1f}m (Shaft {shaft_kw:.2f}kW -> Motor {kw:.1f}kW, {material})"
+    basis_note = f"Q={flow_m3h:.2f} m3/h @ H={head_m:.1f}m (Shaft {shaft_kw:.2f}kW -> Motor {kw:.1f}kW, {material})"
     return base_name, round(base_cost, 2), kw, basis_note
 
 
@@ -407,7 +434,12 @@ def find_similar_reference_projects(db: Session, capacity_m3_day: float, raw_tds
     return [x[1] for x in scored[:limit]]
 
 
-def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomItem]:
+def generate_recommended_bom(
+    db: Session,
+    project: Project,
+    *,
+    force_reevaluate_modules: bool = False,
+) -> list[ProjectBomItem]:
     """Build 16-category BoM combining Rule Engine, Hydraulic Sizing, Catalog Lookup & Safety Instruments."""
     lab = project.lab_params_json or {}
     proj = dict(project.projection_params_json or {})
@@ -415,11 +447,14 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     field = project.field_notes_json or {}
 
     rule_eval = evaluate_process_rules(lab, proj, field)
-    modules = project.active_modules_json or rule_eval["active_modules"]
+    if force_reevaluate_modules or not project.active_modules_json:
+        modules = dict(rule_eval["active_modules"])
+    else:
+        modules = dict(project.active_modules_json)
     project.active_modules_json = modules
     wetted_mat = rule_eval["wetted_material"]
 
-    feed_flow = float(proj.get("feed_flow_m3h") or max(project.capacity_m3_day / 12.0, 1.0))
+    feed_flow = resolve_fallback_feed_flow(project.capacity_m3_day, proj, field)
     default_bar = 55.0 if project.system_type == "SWRO" else (16.0 if project.raw_tds_ppm >= 3000 else 12.0)
     feed_press_bar = float(proj.get("feed_pressure_bar") or default_bar)
     hpp_head_m = round(feed_press_bar * 10.2, 1)
@@ -529,6 +564,8 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         pvc_dn, pvc_in, perm_dn, perm_in, hpp_dn, hpp_in, qty_mult = "DN40", '1 1/2"', "DN32", '1"', "DN40", '1 1/4"', 2
     else:
         pvc_dn, pvc_in, perm_dn, perm_in, hpp_dn, hpp_in, qty_mult = "DN50", '2"', "DN40", '1 1/4"', "DN50", '1 1/2"', 3
+    pvc_in_clean = pvc_in.replace('"', "")
+    hpp_in_clean = hpp_in.replace('"', "")
 
     # 1. SKID
     add_catalog_or_fallback("RO_MAIN", "01_SKID", "skid", sku_prefix="TIWA-", name_likes=("%Hollow SS%",), fallback_name="Hollow SS 50 x 50 (Tebal 1.2)", qty=max(2, round(5 * scale_factor)), unit="pcs", fallback_cost=714000.0, specs_note="Rangka utama skid SS304")
@@ -541,10 +578,10 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PIPE-STD-AW", name_likes=(f"%{pvc_dn}%", "%4M%"), fallback_name=f"Pipa PVC Rucika Standard AW {pvc_dn} ({pvc_in}) x 4M", qty=3 * qty_mult, unit="pcs", fallback_cost=89500.0)
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-ELBOW", name_likes=(f"%{pvc_dn}%",), fallback_name=f"Fitting PVC Rucika Elbow (AW) {pvc_dn} ({pvc_in})", qty=5 * qty_mult, unit="pcs", fallback_cost=15000.0)
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-TEE", name_likes=(f"%{pvc_dn}%",), fallback_name=f"Fitting PVC Rucika Tee (AW) {pvc_dn} ({pvc_in})", qty=3 * qty_mult, unit="pcs", fallback_cost=22000.0)
-    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Watermur pvc%",), fallback_name=f"Watermur PVC AW {pvc_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=65000.0)
-    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-VALVE_SOCKET", name_likes=(f"%{pvc_in.replace(chr(34), '')}%",), fallback_name=f"Fitting PVC Rucika Valve Socket / SDL (AW) {pvc_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=12000.0)
-    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Reducer pvc%",), fallback_name=f"Reducer PVC AW {pvc_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=18000.0)
-    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Ball valve pvc%",), fallback_name=f"Ball Valve PVC {pvc_in}", qty=max(2, qty_mult + 1), unit="pcs", fallback_cost=95000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Watermur pvc%", f"%{pvc_in_clean}%"), fallback_name=f"Watermur PVC AW {pvc_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=65000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-PVC-AW-VALVE_SOCKET", name_likes=(f"%{pvc_in_clean}%",), fallback_name=f"Fitting PVC Rucika Valve Socket / SDL (AW) {pvc_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=12000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Reducer pvc%", f"%{pvc_in_clean}%"), fallback_name=f'Reducer PVC AW {pvc_in} x 1" (Transisi Port)', qty=2 * qty_mult, unit="pcs", fallback_cost=18000.0)
+    add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Ball valve pvc%", f"%{pvc_in_clean}%"), fallback_name=f"Ball Valve PVC {pvc_in}", qty=max(2, qty_mult + 1), unit="pcs", fallback_cost=95000.0)
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="TIWA-", name_likes=("%Air Release Valve%",), fallback_name='Air Release Valve Vacuum Breakers 1 inch', qty=max(2, qty_mult * 2), unit="pcs", fallback_cost=200000.0)
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-RUGLUE", name_likes=("%400%",), fallback_name="RUGlue Lem Pipa & Fitting uPVC Kaleng 400 g", qty=qty_mult, unit="pcs", fallback_cost=61100.0)
     add_catalog_or_fallback("RO_MAIN", "02_PIPA_PVC", "pvc", sku_prefix="RCK-RUTAPE", name_likes=('%1"%',), fallback_name='RUTape PTFE Thread Seal Tape 1"', qty=2 * qty_mult, unit="pcs", fallback_cost=11200.0)
@@ -584,10 +621,10 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} #1000", max(1, qty_mult - 1), "pcs", 950000.0)
     else:
         add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="RCK-PPR-PN20", name_likes=(f"%{hpp_dn}%",), fallback_name=f"Pipa PP-R Rucika Kelen Green PN20 {hpp_dn} ({hpp_in}) x 4M (HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=262400.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDL Watermur PPR%",), fallback_name=f"SDL Watermur PPR {hpp_in} (Male Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=270000.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDD Watermur PPR%",), fallback_name=f"SDD Watermur PPR {hpp_in} (Female Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=215100.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Elbow PPR%",), fallback_name=f"Elbow PPR PN20 {hpp_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=28800.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Tee PPR%",), fallback_name=f"Tee PPR PN20 {hpp_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=51500.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDL Watermur PPR%", f"%{hpp_in_clean}%"), fallback_name=f"SDL Watermur PPR {hpp_in} (Male Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=270000.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDD Watermur PPR%", f"%{hpp_in_clean}%"), fallback_name=f"SDD Watermur PPR {hpp_in} (Female Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=215100.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Elbow PPR%", f"%{hpp_in_clean}%"), fallback_name=f"Elbow PPR PN20 {hpp_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=28800.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Tee PPR%", f"%{hpp_in_clean}%"), fallback_name=f"Tee PPR PN20 {hpp_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=51500.0)
         add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} (Tusen Klep HPP)", 1, "pcs", 490000.0 if wetted_mat != "SS304" else 350000.0)
 
     # 6. PRODUCT TANK
@@ -657,7 +694,13 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     add_row("RO_MAIN", "10_POMPA_MOTOR", "pump", hpp_name, 1, "unit", hpp_cost, shipping_cost=150000.0, power_kw=hpp_kw, formula_note=hpp_basis, specs_note=f"Material {wetted_mat}, Target {feed_press_bar:.1f} bar ({hpp_head_m:.1f}m)")
 
     # 7. PANEL & KABEL (Itemized)
-    power_supply_lbl = field.get("power_supply", "3ph_380v")
+    raw_power = str(field.get("power_supply") or "3ph_380v_1ph_220v")
+    power_supply_map = {
+        "3ph_380v_1ph_220v": "3-Phase 380V + 1-Phase 220V",
+        "3ph_380v": "3-Phase 380V",
+        "1ph_220v": "1-Phase 220V",
+    }
+    power_supply_lbl = power_supply_map.get(raw_power, raw_power)
     add_row("RO_MAIN", "07_KABEL_PANEL", "panel", f"Box Panel Steel IP55 Powder Coated + Mounting Plate ({power_supply_lbl})", 1, "pcs", 4500000.0 if project.capacity_m3_day >= 50 else 2200000.0)
     add_row("RO_MAIN", "07_KABEL_PANEL", "panel", "PLC Siemens LOGO! 24RC + Modul Ekspansi I/O + Power Supply 24VDC", 1, "pcs", 4200000.0)
     vfd_kw_tok = f"{hpp_kw:g} kW"
@@ -732,13 +775,16 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     if modules.get("cip_system"):
         add_catalog_or_fallback("RO_MAIN", "13_CIP_SYSTEM", "cip", sku_prefix="TIWA-", name_likes=("%CIP Tank 250%",), fallback_name="CIP Tank 250 L (Profil PE)", qty=1, unit="pcs", fallback_cost=850000.0)
         mat_mult = 1.35 if wetted_mat in ("SS316", "Duplex 2205") else 1.0
-        if dia_label in ("4 inch", "2.5 inch") or feed_flow <= 2.5:
+        shared_feed_cip = feed_flow <= 1.5 and not bool(field.get("dedicated_cip_pump", False))
+        if shared_feed_cip:
+            add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Manifold Ball Valve Isolasi CIP (Shared Feed Pump, {pvc_in})", 3, "pcs", 95000.0, specs_note="CIP memanfaatkan Feed Pump eksisting (kapasitas <= 1.5 m3/h)")
+        elif dia_label in ("4 inch", "2.5 inch") or feed_flow <= 2.5:
             add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CNP CHLF 4-30 Cap. 4 m3/h ({wetted_mat})", 1, "unit", round(7102000.0 * mat_mult, 2), power_kw=0.55)
         else:
             add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Pompa CIP CHLF 12-50 Cap. 10 m3/h ({wetted_mat})", 1, "unit", round(13975000.0 * mat_mult, 2), power_kw=2.4)
-        add_catalog_or_fallback("RO_MAIN", "13_CIP_SYSTEM", "cip", sku_prefix="RCK-PIPE-STD-AW", cat_lookup="02_PIPA_PVC", name_likes=("%DN35%", "%4M%"), fallback_name='Pipa PVC AW 1 1/4" x 4M (Jalur CIP)', qty=2, unit="pcs", fallback_cost=78000.0, force_name='Pipa PVC Rucika AW DN35 (1 1/4") x 4M (Jalur CIP)')
-        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", 'Elbow & Tee PVC AW 1 1/4" (Jalur CIP)', 8, "pcs", 15000.0)
-        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", 'Watermur & Ball Valve PVC AW 1 1/4" (Jalur CIP)', 6, "pcs", 75000.0)
+        add_catalog_or_fallback("RO_MAIN", "13_CIP_SYSTEM", "cip", sku_prefix="RCK-PIPE-STD-AW", cat_lookup="02_PIPA_PVC", name_likes=(f"%{pvc_dn}%", "%4M%"), fallback_name=f"Pipa PVC AW {pvc_in} x 4M (Jalur CIP)", qty=2, unit="pcs", fallback_cost=78000.0, force_name=f"Pipa PVC Rucika AW {pvc_dn} ({pvc_in}) x 4M (Jalur CIP)")
+        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Elbow & Tee PVC AW {pvc_in} (Jalur CIP)", 8, "pcs", 15000.0)
+        add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Watermur & Ball Valve PVC AW {pvc_in} (Jalur CIP)", 6, "pcs", 75000.0)
 
     # 14. UV STERILIZER
     if modules.get("uv_sterilizer") and not field.get("include_distribution_system"):
@@ -750,21 +796,28 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", sku_prefix="TIWA-", name_likes=("%Danfoss KP5%",), fallback_name="Pressure Switch 0-25 bar (Danfoss KP5)", qty=1, unit="pcs", fallback_cost=750000.0)
     add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", sku_prefix="TIWA-", name_likes=("%KP1%",), fallback_name="Pressure Switch 0-10 bar (Danfoss KP1)", qty=1, unit="pcs", fallback_cost=550000.0)
     mot_pref = "VLV-MOT304" if wetted_mat == "SS304" else "VLV-MOT316"
-    mot_size_pat = "%G1/2%" if feed_flow <= 2.4 else ("%G1 %" if feed_flow <= 5.5 else "%G1-1/2%")
-    mot_vlv = find_sku(sku_prefix=mot_pref, cat_code="15_INSTRUMENT_VALVE", name_likes=(mot_size_pat,)) or find_sku(sku_prefix=mot_pref, cat_code="15_INSTRUMENT_VALVE")
+    mot_size_pat = "%G1 %" if feed_flow <= 5.5 else "%G1-1/2%"
+    mot_vlv = find_sku(sku_prefix=mot_pref, cat_code="15_INSTRUMENT_VALVE", name_likes=(mot_size_pat,))
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", mot_vlv.standard_name if mot_vlv else f"Motorized Ball Valve {wetted_mat} Q911F-16P ({hpp_in})", 2, "pcs", float(mot_vlv.unit_cost) if mot_vlv else (1800000.0 if wetted_mat == "SS304" else 1950000.0), master_item=mot_vlv)
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", f"Pressure Relief Valve (PRV) / Safety Valve {wetted_mat}", 1, "pcs", 1850000.0 if wetted_mat == "SS304" else 2650000.0)
+    nv_mat = "SS316 / Duplex 2205" if (wetted_mat == "Duplex 2205" or project.system_type == "SWRO") else "SS316"
+    nv_cost = 1950000.0 if project.system_type == "SWRO" else 850000.0
+    add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", f"Needle Valve / Concentrate Control Valve {nv_mat} {hpp_in}", 1, "pcs", nv_cost, specs_note="Wajib untuk throttling tekanan & recovery RO")
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", "In-line TDS Monitor (Permeate & Raw Water)", 1, "unit", 1450000.0)
     add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Pressure gauge 0-25%",), fallback_name="Pressure Gauge 0-25 bar SS316 Liquid Filled (HPP)", qty=1, unit="pcs", fallback_cost=215000.0)
-    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Pressure gauge 0-10%",), fallback_name="Pressure Gauge 0-10 bar SS316 Liquid Filled (Pre-Treatment)", qty=max(2, qty_mult + 1), unit="pcs", fallback_cost=215000.0)
+    active_frp_count = sum(1 for k in ("sand_filter", "manganese_filter", "carbon_filter", "softener_filter") if modules.get(k))
+    pg_lp_qty = max(4, 2 + active_frp_count)
+    add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Pressure gauge 0-10%",), fallback_name="Pressure Gauge 0-10 bar SS316 Liquid Filled (Pre-Treatment)", qty=pg_lp_qty, unit="pcs", fallback_cost=215000.0)
     add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", sku_prefix="TIWA-", name_likes=("%Flow Meter LZS%",), fallback_name="Flow Meter LZS Panel (Permeate)", qty=1, unit="pcs", fallback_cost=350000.0, force_name="Flow Meter LZS (Permeate)")
     add_row("RO_MAIN", "15_INSTRUMENT_VALVE", "pressure_gauge_flow", "Flow Meter LZS (Concentrate / Reject)", 1, "pcs", 350000.0)
 
     # 16. CAT, BIAYA LAIN, OZONE, TENAGA KERJA
-    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Jotamastic 80%",), fallback_name="Cat Jotamastic 80 (Primer) (Packing 4.6 L/set)", qty=1, unit="set", fallback_cost=487600.0)
-    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 17%",), fallback_name="Thinner 17 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=237500.0)
-    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Hardtop XP%",), fallback_name="Cat Top Coat - Hardtop XP RAL 9006 (Packing 4.05 L/set)", qty=1, unit="set", fallback_cost=700650.0)
-    add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 10%",), fallback_name="Thinner 10 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=300000.0)
+    skid_material = str(field.get("skid_material") or "SS304").upper()
+    if skid_material == "CARBON_STEEL":
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Jotamastic 80%",), fallback_name="Cat Jotamastic 80 (Primer) (Packing 4.6 L/set)", qty=1, unit="set", fallback_cost=487600.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 17%",), fallback_name="Thinner 17 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=237500.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Hardtop XP%",), fallback_name="Cat Top Coat - Hardtop XP RAL 9006 (Packing 4.05 L/set)", qty=1, unit="set", fallback_cost=700650.0)
+        add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "cat_jotun", sku_prefix="TIWA-", name_likes=("%Thinner 10%",), fallback_name="Thinner 10 (Packing 5 L)", qty=1, unit="pcs", fallback_cost=300000.0)
     add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "biaya_lain", sku_prefix="TIWA-", name_likes=("%Asuransi Pengiriman%",), fallback_name="Asuransi Pengiriman (Perkiraan)", qty=1, unit="lot", fallback_cost=1000000.0)
     add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "biaya_lain", sku_prefix="TIWA-", name_likes=("%Transportasi%",), fallback_name="Transportasi Unit & Handling", qty=1, unit="lot", fallback_cost=1000000.0)
     if modules.get("ozone_generator"):
@@ -774,8 +827,8 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
         add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Selang Supply Ozone%",), fallback_name="Selang Supply Ozone - Selang Teflon 8mm x 10mm / PTFE Tubing", qty=1, unit="pcs", fallback_cost=2000000.0)
         add_catalog_or_fallback("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "ozone", sku_prefix="TIWA-", name_likes=("%Material Instalasi Ozone%",), fallback_name="Material Instalasi Ozone - SS316", qty=1, unit="pcs", fallback_cost=6500000.0)
 
-    ws_days = max(5, round(16 * scale_factor))
-    field_days = max(5, round(28 * scale_factor))
+    ws_days = int(field.get("workshop_days") or max(10, round(18 * scale_factor)))
+    field_days = int(field.get("field_days") or max(10, round(24 * scale_factor)))
     add_row("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "labor_workshop", f"Pekerjaan di workshop {ws_days} hari x 3 orang", ws_days, "hari", 600000.0, formula_note="Standar TiWA: Rp 200rb x 3 teknisi/hari")
     add_row("RO_MAIN", "16_CAT_OZONE_LAIN_LABOR", "labor_field", f"Installasi di lapangan {field_days} hari x 5 orang", field_days, "hari", 1250000.0, formula_note="Standar TiWA: Rp 250rb x 5 teknisi/hari")
 
@@ -818,3 +871,45 @@ def generate_recommended_bom(db: Session, project: Project) -> list[ProjectBomIt
     project.summary_json = summary
     project.risk_tier = summary.get("risk_tier", "MEDIUM")
     return rows
+
+
+_MODULE_TO_BOM_MATCHERS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "sand_filter": ("11_FRP_MEDIA", ("silica", "sand")),
+    "manganese_filter": ("11_FRP_MEDIA", ("manganese", "ferrolite")),
+    "carbon_filter": ("11_FRP_MEDIA", ("carbon", "haycarb")),
+    "softener_filter": ("11_FRP_MEDIA", ("softener", "resin", "brine")),
+    "h2s_aeration": ("11_FRP_MEDIA", ("aerator", "degasser", "aerasi")),
+    "coagulant_dosing": ("12_CHEMICAL_DOSING", ("coagulant", "pac")),
+    "oxidant_dosing": ("12_CHEMICAL_DOSING", ("oxidant", "kmno4")),
+    "sbs_dechlorination": ("12_CHEMICAL_DOSING", ("sbs", "bisulfite")),
+    "antiscalant_dosing": ("12_CHEMICAL_DOSING", ("antiscalant",)),
+    "chlorine_dosing_pre": ("12_CHEMICAL_DOSING", ("pre-chlorine", "hypochlorite", "naocl")),
+    "cip_system": ("13_CIP_SYSTEM", ()),
+    "uv_sterilizer": ("14_UV_STERILIZER", ()),
+    "ozone_generator": ("16_CAT_OZONE_LAIN_LABOR", ("ozone", "venturi")),
+    "product_tank": ("06_PRODUCT_TANK", ()),
+    "uf_system": ("08_HOUSING_CARTRIDGE", ("ultrafiltration", "uf ")),
+}
+
+
+def sync_bom_with_active_modules(
+    db: Session,
+    project: Project,
+    old_modules: dict[str, Any],
+    new_modules: dict[str, Any],
+) -> None:
+    """Sync ProjectBomItem.is_active whenever PFD module toggles change."""
+    for mod_key, (cat_code, keywords) in _MODULE_TO_BOM_MATCHERS.items():
+        old_val = bool(old_modules.get(mod_key, False))
+        new_val = bool(new_modules.get(mod_key, False))
+        if old_val == new_val:
+            continue
+        matched = [
+            it for it in project.bom_items
+            if it.section_type == "RO_MAIN"
+            and it.category_code == cat_code
+            and (not keywords or any(kw in (it.item_name or "").lower() for kw in keywords))
+        ]
+        for it in matched:
+            it.is_active = new_val
+    db.flush()

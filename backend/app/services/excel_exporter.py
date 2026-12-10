@@ -21,7 +21,7 @@ _BASE_CATEGORY_TO_BLOCK: dict[str, str] = {
     "03_PERMEATE_SS316": "Jalur Permeate (PPR PN16)",
     "04_INSTALASI_DISTRIBUSI": "Pipa High-Pressure (PPR/SS316)",
     "05_MATERIAL_PPR_HPP": "Pipa High-Pressure (PPR/SS316)",
-    "06_PRODUCT_TANK": "FRP Tank, Auto Valve & Media",
+    "06_PRODUCT_TANK": "Tangki Produk & Level Control",
     "07_KABEL_PANEL": "Panel Kontrol PLC & VFD",
     "08_HOUSING_CARTRIDGE": "Housing & Cartridge Filter",
     "09_MEMBRANE_HOUSING": "Membrane & Housing RO",
@@ -29,7 +29,7 @@ _BASE_CATEGORY_TO_BLOCK: dict[str, str] = {
     "11_FRP_MEDIA": "FRP Tank, Auto Valve & Media",
     "12_CHEMICAL_DOSING": "Chemical Dosing System",
     "13_CIP_SYSTEM": "CIP System (Cleaning-In-Place)",
-    "14_UV_STERILIZER": "Instrument, Valve & Gauge",
+    "14_UV_STERILIZER": "UV Sterilizer & Post-Treatment",
     "15_INSTRUMENT_VALVE": "Instrument, Valve & Gauge",
     "16_CAT_OZONE_LAIN_LABOR": "Cat Jotun & Transportasi",
 }
@@ -127,7 +127,7 @@ def _append_distribution_summary(ws_summary, project: Project, dist_last_row: in
     fill_tot = PatternFill("solid", fgColor="DBEAFE")
     rp_fmt = '"Rp "#,##0'
 
-    r0 = 37
+    r0 = 41
     ws_summary.cell(r0, 1, "III").font = font_sec
     ws_summary.cell(r0, 2, "RINGKASAN SISTEM DISTRIBUSI (SHEET 'Distribusi')").font = font_sec
     for c in range(1, 5):
@@ -175,6 +175,46 @@ def generate_hpp_excel(project: Project, out_path: Path | None = None) -> Path:
     ws_summary = wb["Ringkasan & HPP"]
     ws_ro = wb["Rekap RO Utama"]
 
+    # Tambahkan Blok O (Product Tank) & Blok P (UV Sterilizer) pada baris 35-36 dengan menggeser TOTAL HPP ke baris 37
+    ws_summary.insert_rows(35, amount=2)
+    for new_r, code_lbl, blk_lbl in (
+        (35, "O", "Tangki Produk & Level Control"),
+        (36, "P", "UV Sterilizer & Post-Treatment"),
+    ):
+        for col_i in range(1, 5):
+            src_c = ws_summary.cell(34, col_i)
+            dst_c = ws_summary.cell(new_r, col_i)
+            if src_c.has_style:
+                dst_c.font = copy(src_c.font)
+                dst_c.fill = copy(src_c.fill)
+                dst_c.border = copy(src_c.border)
+                dst_c.alignment = copy(src_c.alignment)
+                dst_c.number_format = src_c.number_format
+        ws_summary.cell(new_r, 1, code_lbl)
+        ws_summary.cell(new_r, 2, blk_lbl)
+        ws_summary.cell(new_r, 3, f"=SUMIF('Rekap RO Utama'!$B$5:$B$104,B{new_r},'Rekap RO Utama'!$G$5:$G$104)")
+        ws_summary.cell(new_r, 4, f"=IF($C$37=0,0,C{new_r}/$C$37)")
+
+    for blk_r in range(21, 35):
+        ws_summary.cell(blk_r, 4, f"=IF($C$37=0,0,C{blk_r}/$C$37)")
+    ws_summary.cell(37, 2, "TOTAL HPP (16 BLOK)")
+    ws_summary.cell(37, 3, "=SUM(C21:C36)")
+    ws_summary.cell(37, 4, "=SUM(D21:D36)")
+
+    rp_fmt = '"Rp "#,##0'
+    font_bold = Font(name="Calibri", size=10, bold=True, color="0F172A")
+    ppn_rate = 0.11 if getattr(project, "include_ppn", True) else 0.0
+    ws_summary.cell(38, 2, "PPN 11%" if ppn_rate > 0 else "PPN (Excluded / 0%)").font = font_bold
+    ws_summary.cell(38, 3, f"=ROUND(C17*{ppn_rate},0)").number_format = rp_fmt
+    ws_summary.cell(38, 3).font = font_bold
+    ws_summary.cell(39, 2, "GRAND TOTAL PENAWARAN (Incl. PPN 11%)" if ppn_rate > 0 else "GRAND TOTAL PENAWARAN (Excl. PPN)").font = font_bold
+    ws_summary.cell(39, 3, "=C17+C38").number_format = rp_fmt
+    ws_summary.cell(39, 3).font = font_bold
+
+    for dv in ws_ro.data_validations.dataValidation:
+        if dv.formula1 and "$B$21:$B$34" in dv.formula1:
+            dv.formula1 = dv.formula1.replace("$B$21:$B$34", "$B$21:$B$36")
+
     sys_type = (project.system_type or "BWRO").upper()
     if sys_type != "BWRO":
         for ws_t in (ws_summary, ws_ro):
@@ -211,7 +251,7 @@ def generate_hpp_excel(project: Project, out_path: Path | None = None) -> Path:
         ws_dist = wb.copy_worksheet(ws_ro)
         ws_dist.title = "Distribusi"
         ws_dist["A1"] = f'="DATA BoM & HPP — SISTEM DISTRIBUSI"&IF(\'Ringkasan & HPP\'!C5="",""," ("&UPPER(\'Ringkasan & HPP\'!C5)&")")'
-        dv_blk = DataValidation(type="list", formula1="'Ringkasan & HPP'!$B$21:$B$34", allow_blank=True)
+        dv_blk = DataValidation(type="list", formula1="'Ringkasan & HPP'!$B$21:$B$36", allow_blank=True)
         dv_typ = DataValidation(type="list", formula1='"Material,Tenaga Kerja - Workshop,Tenaga Kerja - Lapangan"', allow_blank=True)
         ws_dist.add_data_validation(dv_blk)
         ws_dist.add_data_validation(dv_typ)
@@ -220,7 +260,7 @@ def generate_hpp_excel(project: Project, out_path: Path | None = None) -> Path:
 
     ro_last_row = _populate_bom_sheet(ws_ro, ro_items, permeate_label=permeate_label)
     if ro_last_row > 104:
-        for r in range(11, 35):
+        for r in range(11, 37):
             cell = ws_summary.cell(r, 3)
             if isinstance(cell.value, str) and "$104" in cell.value:
                 cell.value = cell.value.replace("$104", f"${ro_last_row}")

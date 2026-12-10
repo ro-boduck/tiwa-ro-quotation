@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, RefreshCw } from "lucide-react";
+import { Download, FileCode2, Loader2, RefreshCw } from "lucide-react";
 import { api, exportUrl, getAuthToken } from "@/lib/api";
 import { Project } from "@/lib/types";
 
@@ -101,6 +101,15 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
               />
               <span>Muat Ulang</span>
             </button>
+            <a
+              href={exportUrl(project.id, "pfd.drawio")}
+              target="_blank"
+              rel="noreferrer"
+              className="tiwa-secondary-btn min-h-[38px]"
+            >
+              <FileCode2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Unduh .drawio</span>
+            </a>
             <a
               href={exportUrl(project.id, "pfd.png")}
               target="_blank"

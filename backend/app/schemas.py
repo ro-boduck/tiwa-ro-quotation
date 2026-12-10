@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LabParamsSchema(BaseModel):
@@ -133,13 +133,13 @@ class ProjectBomItemCreate(BaseModel):
     category_code: str
     category_name: str | None = None
     subgroup: str = ""
-    item_name: str
+    item_name: str = Field(..., min_length=1, max_length=400)
     specs_note: str = ""
-    qty: float = 1.0
+    qty: float = Field(1.0, ge=0.0, le=100_000.0)
     unit: str = "pcs"
-    unit_cost: float = 0.0
-    shipping_cost: float = 0.0
-    power_kw: float = 0.0
+    unit_cost: float = Field(0.0, ge=0.0, le=100_000_000_000.0)
+    shipping_cost: float = Field(0.0, ge=0.0, le=10_000_000_000.0)
+    power_kw: float = Field(0.0, ge=0.0, le=100_000.0)
     formula_note: str = ""
     price_status: str = "CATALOG"
     source_url: str | None = None
@@ -147,13 +147,13 @@ class ProjectBomItemCreate(BaseModel):
 
 
 class ProjectBomItemUpdate(BaseModel):
-    item_name: str | None = None
+    item_name: str | None = Field(None, min_length=1, max_length=400)
     specs_note: str | None = None
-    qty: float | None = None
+    qty: float | None = Field(None, ge=0.0, le=100_000.0)
     unit: str | None = None
-    unit_cost: float | None = None
-    shipping_cost: float | None = None
-    power_kw: float | None = None
+    unit_cost: float | None = Field(None, ge=0.0, le=100_000_000_000.0)
+    shipping_cost: float | None = Field(None, ge=0.0, le=10_000_000_000.0)
+    power_kw: float | None = Field(None, ge=0.0, le=100_000.0)
     price_status: str | None = None
     source_url: str | None = None
     is_active: bool | None = None
@@ -190,18 +190,31 @@ class ProjectCreate(BaseModel):
     attn_name: str = "Management"
     project_date: str = ""
     system_type: Literal["BWRO", "SWRO"] = "BWRO"
-    capacity_m3_day: float = 96.0
-    raw_tds_ppm: float = 2000.0
+    capacity_m3_day: float = Field(96.0, gt=0.0, le=1_000_000.0)
+    raw_tds_ppm: float = Field(2000.0, ge=0.0, le=200_000.0)
     lab_params_json: dict[str, Any] = Field(default_factory=dict)
     projection_params_json: dict[str, Any] = Field(default_factory=dict)
     field_notes_json: dict[str, Any] = Field(default_factory=dict)
     active_modules_json: dict[str, Any] | None = None
     pricing_mode: Literal["TIWA_ACTUAL", "SDD_STANDARD"] = "TIWA_ACTUAL"
-    markup_material: float = 1.8
-    markup_labor: float = 2.0
+    markup_material: float = Field(1.8, gt=0.0, le=50.0)
+    markup_labor: float = Field(2.0, gt=0.0, le=50.0)
     include_ppn: bool = True
     auto_generate_bom: bool = True
     data_verified_by_engineer: bool = False
+
+    @field_validator("projection_params_json")
+    @classmethod
+    def _validate_projection_params(cls, v: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(v, dict):
+            return v
+        for key in ("feed_flow_m3h", "product_flow_m3h"):
+            if v.get(key) is not None and float(v[key]) < 0:
+                raise ValueError(f"{key} tidak boleh negatif.")
+        rec = v.get("recovery_pct")
+        if rec is not None and (float(rec) <= 0 or float(rec) > 100):
+            raise ValueError("recovery_pct harus di antara 0 dan 100%.")
+        return v
 
 
 class ProjectUpdate(BaseModel):
@@ -210,19 +223,32 @@ class ProjectUpdate(BaseModel):
     attn_name: str | None = None
     project_date: str | None = None
     system_type: Literal["BWRO", "SWRO"] | None = None
-    capacity_m3_day: float | None = None
-    raw_tds_ppm: float | None = None
+    capacity_m3_day: float | None = Field(None, gt=0.0, le=1_000_000.0)
+    raw_tds_ppm: float | None = Field(None, ge=0.0, le=200_000.0)
     lab_params_json: dict[str, Any] | None = None
     projection_params_json: dict[str, Any] | None = None
     field_notes_json: dict[str, Any] | None = None
     active_modules_json: dict[str, Any] | None = None
     pricing_mode: Literal["TIWA_ACTUAL", "SDD_STANDARD"] | None = None
-    markup_material: float | None = None
-    markup_labor: float | None = None
+    markup_material: float | None = Field(None, gt=0.0, le=50.0)
+    markup_labor: float | None = Field(None, gt=0.0, le=50.0)
     include_ppn: bool | None = None
     narrative_json: dict[str, Any] | None = None
     status: Literal["DRAFT", "READY", "APPROVED"] | None = None
     data_verified_by_engineer: bool | None = None
+
+    @field_validator("projection_params_json")
+    @classmethod
+    def _validate_projection_params(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not isinstance(v, dict):
+            return v
+        for key in ("feed_flow_m3h", "product_flow_m3h"):
+            if v.get(key) is not None and float(v[key]) < 0:
+                raise ValueError(f"{key} tidak boleh negatif.")
+        rec = v.get("recovery_pct")
+        if rec is not None and (float(rec) <= 0 or float(rec) > 100):
+            raise ValueError("recovery_pct harus di antara 0 dan 100%.")
+        return v
     valid_until: datetime | None = None
 
 
@@ -345,10 +371,29 @@ class ApplyPriceCandidateRequest(BaseModel):
 
 
 class CoPilotRequest(BaseModel):
-    instruction: str
+    instruction: str = Field(..., min_length=1, max_length=1000)
     dry_run: bool = False
     crawl_plan_id: str | None = None
     allow_webscrape: bool = True
+
+    @field_validator("instruction")
+    @classmethod
+    def _strip_non_empty(cls, v: str) -> str:
+        s = (v or "").strip()
+        if not s:
+            raise ValueError("Instruksi tidak boleh kosong.")
+        return s
+
+
+class CoPilotSuggestionItem(BaseModel):
+    label: str
+    command: str
+    reason: str = ""
+
+
+class CoPilotSuggestionsResponse(BaseModel):
+    suggestions: list[CoPilotSuggestionItem] = Field(default_factory=list)
+    source: str = "context"
 
 
 class CoPilotResponse(BaseModel):
@@ -359,6 +404,9 @@ class CoPilotResponse(BaseModel):
     crawl_plan_id: str | None = None
     crawl_steps: list[CrawlTraceStep] = Field(default_factory=list)
     web_candidates: list[MarketplaceCandidate] = Field(default_factory=list)
+    subtotal_before: float | None = None
+    subtotal_after: float | None = None
+    reasoning: str | None = None
     project: ProjectOut
 
 
@@ -499,6 +547,8 @@ class RagQueryRequest(BaseModel):
     project_id: int | None = None
     doc_id: str | None = None
     top_k: int = 5
+    reasoning_effort: str | None = None
+    enable_generative_ui: bool = True
 
 
 class RagQueryResponse(BaseModel):
@@ -508,6 +558,8 @@ class RagQueryResponse(BaseModel):
     key_takeaways: list[str] = Field(default_factory=list)
     sources: list[RagSourceChunk] = Field(default_factory=list)
     total_indexed_chunks: int = 0
+    ui_widgets: list[dict[str, Any]] = Field(default_factory=list)
+    reasoning_effort_used: str | None = None
 
 
 class CatalogImportCandidate(BaseModel):

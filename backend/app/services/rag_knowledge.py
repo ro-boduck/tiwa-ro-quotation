@@ -684,14 +684,16 @@ _parse_llm_json_content = parse_llm_json_content
 async def _synthesize_via_openrouter(
     prompt: str,
     settings: Any,
+    *,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any] | None:
-    """Synthesize RAG answer via OpenRouter DeepSeek V4.1 with high reasoning effort enabled."""
+    """Synthesize RAG answer via OpenRouter with configurable thinking/reasoning effort."""
     api_key = (getattr(settings, "openrouter_api_key", "") or "").strip()
     if not api_key:
         return None
 
     model = (getattr(settings, "rag_main_model", "") or "deepseek/deepseek-v4.1-flash").strip()
-    effort = getattr(settings, "deepseek_reasoning_effort", "high")
+    effort = (reasoning_effort or getattr(settings, "deepseek_reasoning_effort", "high") or "high").strip().lower()
     return await call_openrouter_json(
         prompt,
         model=model,
@@ -700,6 +702,116 @@ async def _synthesize_via_openrouter(
         max_tokens=8192,
         timeout_seconds=OPENROUTER_SYNTHESIS_TIMEOUT_SECONDS,
     )
+
+
+_ALLOWED_WIDGET_TYPES = {
+    "spec_cards",
+    "comparison_table",
+    "checklist",
+    "bar_chart",
+    "calculator",
+    "callout",
+}
+
+
+def _sanitize_ui_widgets(raw_widgets: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_widgets, list):
+        return []
+    cleaned: list[dict[str, Any]] = []
+    for w in raw_widgets[:4]:
+        if not isinstance(w, dict):
+            continue
+        wtype = str(w.get("type") or "").strip().lower()
+        if wtype not in _ALLOWED_WIDGET_TYPES:
+            continue
+        cleaned.append(w)
+    return cleaned
+
+
+def _infer_fallback_widgets(
+    query: str,
+    answer_text: str,
+    sources: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build deterministic Generative UI widgets when LLM omits ui_widgets or runs extractively."""
+    q_low = f"{query} {answer_text}".lower()
+    widgets: list[dict[str, Any]] = []
+
+    if any(k in q_low for k in ("klorin", "chlorine", "smbs", "sbs", "deklorinasi", "bisulfite")):
+        widgets.append(
+            {
+                "type": "spec_cards",
+                "title": "Parameter Kritis Deklorinasi Membran RO",
+                "items": [
+                    {"label": "Batas Free Chlorine", "value": "< 0.1", "unit": "ppm", "status": "critical", "note": "Oksidasi poliamida jika terlampaui"},
+                    {"label": "Rasio Stoikiometri SMBS", "value": "1.34", "unit": "mg/mg Cl₂", "status": "normal", "note": "Teoritis minimum"},
+                    {"label": "Rasio Praktis Lapangan", "value": "3.0", "unit": "mg/mg Cl₂", "status": "warning", "note": "Faktor keamanan FilmTec™"},
+                ],
+            }
+        )
+        widgets.append(
+            {
+                "type": "calculator",
+                "title": "Kalkulator Dosis SMBS (Sodium Metabisulfite)",
+                "formula_type": "smbs_dosing",
+                "formula_label": "SMBS (kg/hari) = Feed Flow (m³/jam) × Cl₂ (ppm) × Rasio × 24 / 1000",
+                "defaults": {"feed_flow_m3h": 8, "chlorine_ppm": 0.5, "ratio": 3.0},
+                "note": "Gunakan rasio 3.0 mg SMBS per 1 mg Free Chlorine sesuai panduan teknis FilmTec™.",
+            }
+        )
+    elif any(k in q_low for k in ("cip", "cleaning", "fouling", "kerak", "silika", "sdi")):
+        widgets.append(
+            {
+                "type": "checklist",
+                "title": "Urutan Prosedur CIP Membran FilmTec™",
+                "steps": [
+                    {"title": "Flush awal dengan permeat", "detail": "Bilas tekanan rendah untuk membuang sisa konsentrat.", "badge": "Tahap 1"},
+                    {"title": "Siapkan larutan kimia CIP", "detail": "Cek pH dan suhu sesuai batas elemen (maks. 45°C / sesuai pH).", "badge": "Tahap 2"},
+                    {"title": "Sirkulasi tekanan rendah + soak", "detail": "Sirkulasi 30–60 menit, lalu rendam bila fouling berat.", "badge": "Tahap 3"},
+                    {"title": "Bilas akhir & verifikasi ΔP / Rejection", "detail": "Pastikan konduktivitas & pH permeat kembali normal sebelum operasi.", "badge": "Tahap 4"},
+                ],
+            }
+        )
+        widgets.append(
+            {
+                "type": "calculator",
+                "title": "Kalkulator Volume Tangki CIP",
+                "formula_type": "cip_tank",
+                "formula_label": "Volume CIP ≈ (Jumlah Vessel × Elemen/PV × Volume/Elemen) + Volume Pipa",
+                "defaults": {"pv_qty": 2, "elements_per_pv": 4, "liters_per_element": 38},
+                "note": "Estimasi awal ~35–40 L per elemen 8040 (atau ~10 L untuk 4040).",
+            }
+        )
+    elif any(k in q_low for k in ("bw30", "sw30", "membran", "tekanan", "flux", "recovery")):
+        widgets.append(
+            {
+                "type": "calculator",
+                "title": "Kalkulator Flux & Recovery RO",
+                "formula_type": "flux_lmh",
+                "formula_label": "Flux (LMH) = (Permeate Flow m³/jam × 1000) / (Jumlah Elemen × Luas m²)",
+                "defaults": {"product_flow_m3h": 4.0, "elements": 4, "area_m2": 37.2},
+                "note": "BW30 PRO-400 memiliki luas aktif 37.2 m² (400 ft²). Target flux desain sumur bor umumnya 20–27 LMH.",
+            }
+        )
+    elif sources:
+        widgets.append(
+            {
+                "type": "bar_chart",
+                "title": "Skor Relevansi Sumber Referensi",
+                "unit": "%",
+                "items": [
+                    {
+                        "label": f"[{i}] Form {s.get('form_no', '-')}",
+                        "value": min(99, max(20, int(round(float(s.get("score") or 0.5) * 100)))),
+                        "max": 100,
+                        "note": str(s.get("section") or s.get("doc_title") or "")[:48],
+                    }
+                    for i, s in enumerate(sources[:4], start=1)
+                ],
+            }
+        )
+
+    return widgets[:2]
 
 
 def _normalize_takeaways(raw_takeaways: Any) -> list[str]:
@@ -716,6 +828,8 @@ async def answer_rag_question(
     project_context: dict[str, Any] | None = None,
     doc_id: str | None = None,
     top_k: int = 5,
+    reasoning_effort: str | None = None,
+    enable_generative_ui: bool = True,
 ) -> dict[str, Any]:
     """Answer an engineering question grounded strictly in retrieved FilmTec™ RAG chunks."""
     raw_query = query.strip()
@@ -787,8 +901,12 @@ async def answer_rag_question(
         sources = search_knowledge(raw_query, top_k=top_k, doc_id=None)
 
     settings = load_settings()
+    resolved_effort = (
+        reasoning_effort or getattr(settings, "deepseek_reasoning_effort", "high") or "high"
+    ).strip().lower()
     answer_text = ""
     takeaways: list[str] = []
+    ui_widgets: list[dict[str, Any]] = []
     mode = "EXTRACTIVE_RAG"
 
     if sources:
@@ -797,6 +915,22 @@ async def answer_rag_question(
             for idx, s in enumerate(sources, start=1)
         ]
         proj_block = f"\n<project_context>\n{proj_summary}\n</project_context>\n" if proj_summary else ""
+        gen_ui_instruction = (
+            "5. GENERATIVE UI (`ui_widgets`, opsional 1–2 widget paling membantu): Susun visual interaktif berbasis angka eksak dari kutipan untuk memperjelas jawaban menggunakan salah satu skema berikut:\n"
+            '   - `{"type":"spec_cards","title":"...","items":[{"label":"...","value":"...","unit":"...","status":"normal|warning|critical","note":"..."}]}`\n'
+            '   - `{"type":"comparison_table","title":"...","columns":["..."],"rows":[["..."]]}`\n'
+            '   - `{"type":"checklist","title":"...","steps":[{"title":"...","detail":"...","badge":"Tahap 1"}]}`\n'
+            '   - `{"type":"bar_chart","title":"...","unit":"...","items":[{"label":"...","value":12.5,"max":50,"note":"..."}]}`\n'
+            '   - `{"type":"calculator","title":"...","formula_type":"smbs_dosing|flux_lmh|recovery_pct|cip_tank","formula_label":"...","defaults":{...},"note":"..."}`\n'
+            '   - `{"type":"callout","variant":"info|warning|danger","title":"...","body":"..."}`\n'
+            if enable_generative_ui
+            else ""
+        )
+        json_contract = (
+            'Kembalikan hanya JSON valid: {"answer": "...", "key_takeaways": ["...", "..."], "ui_widgets": [...] }'
+            if enable_generative_ui
+            else 'Kembalikan hanya JSON valid: {"answer": "...", "key_takeaways": ["...", "..."]}'
+        )
         prompt = (
             "Anda adalah Senior RO Process Engineer PT Tirtamakmur Wisesa Abadi (TiWA BIOWATER™). "
             "Jawab pertanyaan teknis pengguna DALAM BAHASA INDONESIA profesional secara akurat, terstruktur, dan mudah dipindai "
@@ -806,26 +940,31 @@ async def answer_rag_question(
             f"2. Gunakan format sitasi inline **IEEE** bernomor `[1]`, `[2]`, dst. (rentang `[1]` sampai `[{len(sources)}]`) sesuai nomor `SOURCE [n]` untuk setiap angka batas, rumus, bahan kimia, atau part number. Jangan menulis daftar pustaka di akhir `answer` karena daftar referensi IEEE akan dirender terpisah.\n"
             "3. Dilarang keras mengarang angka spesifikasi di luar kutipan atau menulis nomor sitasi di luar rentang sumber.\n"
             "4. Jika informasi tidak lengkap dalam kutipan, nyatakan batasannya dengan jujur.\n"
+            f"{gen_ui_instruction}"
             f"{proj_block}"
             f"<question>{raw_query}</question>\n"
             "<retrieved_manual_excerpts>\n"
             + "\n\n---\n\n".join(context_blocks)
             + "\n</retrieved_manual_excerpts>\n"
-            'Kembalikan hanya JSON valid: {"answer": "...", "key_takeaways": ["...", "..."]}'
+            f"{json_contract}"
         )
 
         llm_res: dict[str, Any] | None = None
         if (getattr(settings, "openrouter_api_key", "") or "").strip():
-            llm_res = await _synthesize_via_openrouter(prompt, settings)
+            llm_res = await _synthesize_via_openrouter(
+                prompt, settings, reasoning_effort=resolved_effort
+            )
 
         if (not isinstance(llm_res, dict) or not str(llm_res.get("answer") or "").strip()) and (
             settings.gemini_api_key or settings.openai_api_key
         ):
-            llm_res = await call_llm_json(prompt)
+            llm_res = await call_llm_json(prompt, reasoning_effort=resolved_effort)
 
         if isinstance(llm_res, dict) and str(llm_res.get("answer") or "").strip():
             answer_text = str(llm_res["answer"]).strip()
             takeaways = _normalize_takeaways(llm_res.get("key_takeaways"))
+            if enable_generative_ui:
+                ui_widgets = _sanitize_ui_widgets(llm_res.get("ui_widgets"))
             cleaned_answer, cleaned_takeaways, _metrics = guardrail_fn(
                 answer_text, sources, takeaways
             )
@@ -838,6 +977,9 @@ async def answer_rag_question(
         answer_text, takeaways = _build_extractive_answer(raw_query, sources, project_context)
         mode = "EXTRACTIVE_RAG"
 
+    if enable_generative_ui and not ui_widgets and sources:
+        ui_widgets = _infer_fallback_widgets(raw_query, answer_text, sources)
+
     stats = get_knowledge_stats()
     return {
         "query": raw_query,
@@ -846,6 +988,8 @@ async def answer_rag_question(
         "key_takeaways": takeaways,
         "sources": sources,
         "total_indexed_chunks": int(stats["total_chunks"]),
+        "ui_widgets": ui_widgets,
+        "reasoning_effort_used": resolved_effort,
     }
 
 

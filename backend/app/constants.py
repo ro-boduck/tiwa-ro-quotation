@@ -36,7 +36,7 @@ CATEGORY_NAME_MAP = {c["code"]: c["name"] for c in CATEGORY_BLOCKS}
 CATEGORY_ORDER_MAP = {c["code"]: c["order"] for c in CATEGORY_BLOCKS}
 
 DEFAULT_ACTIVE_MODULES = {
-    "sand_filter": False,
+    "sand_filter": True,
     "manganese_filter": False,
     "h2s_aeration": False,
     "coagulant_dosing": False,
@@ -58,6 +58,46 @@ DEFAULT_ACTIVE_MODULES = {
     "remineral_dosing": False,
     "pressure_tank": False,
 }
+
+DEFAULT_OPERATING_HOURS_PER_DAY = 20.0
+
+
+def resolve_operating_hours(
+    projection_params: dict | None = None,
+    field_notes: dict | None = None,
+) -> float:
+    """Single source of truth for daily RO operating hours across all services."""
+    proj = projection_params or {}
+    field = field_notes or {}
+    raw = proj.get("operating_hours_per_day") or field.get("operating_hours_per_day")
+    try:
+        val = float(raw)
+        if 1.0 <= val <= 24.0:
+            return val
+    except (TypeError, ValueError):
+        pass
+    return DEFAULT_OPERATING_HOURS_PER_DAY
+
+
+def resolve_fallback_feed_flow(
+    capacity_m3_day: float,
+    projection_params: dict | None = None,
+    field_notes: dict | None = None,
+) -> float:
+    """Compute hydraulic fallback feed flow (m3/h) when projection feed_flow_m3h is missing."""
+    proj = projection_params or {}
+    if proj.get("feed_flow_m3h"):
+        try:
+            val = float(proj["feed_flow_m3h"])
+            if val > 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+    op_hours = resolve_operating_hours(proj, field_notes)
+    rec_pct = float(proj.get("recovery_pct") or 50.0)
+    rec_frac = min(max(rec_pct / 100.0, 0.20), 0.90)
+    permeate_m3h = max(float(capacity_m3_day or 0.0) / op_hours, 0.1)
+    return round(permeate_m3h / rec_frac, 2)
 
 DEFAULT_CLIENT_RESPONSIBILITIES = [
     "Provision of area safe from rain and direct sunlight as well as appropriate flooring foundation for RO unit.",

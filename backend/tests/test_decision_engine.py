@@ -182,7 +182,7 @@ def test_parewa_4040_bom_uses_4inch_housing_ppr_permeate_frp1054_dosing_and_cip2
         assert any("Haycarb" in n for n in by_cat["11_FRP_MEDIA"])
         assert any("Antiscalant" in n for n in by_cat["12_CHEMICAL_DOSING"])
         assert any("CIP Tank 250 L" in n for n in by_cat["13_CIP_SYSTEM"])
-        assert any("CHLF 4-30" in n for n in by_cat["13_CIP_SYSTEM"])
+        assert any("Shared Feed Pump" in n or "CHLF 4-30" in n for n in by_cat["13_CIP_SYSTEM"])
     finally:
         db.rollback()
         db.close()

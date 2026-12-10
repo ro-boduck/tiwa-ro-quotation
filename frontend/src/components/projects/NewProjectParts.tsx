@@ -3,17 +3,20 @@
 import * as React from "react";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileUp,
   Loader2,
-  Trash2,
   X,
 } from "lucide-react";
+import KubaiCloudUpload from "kubai-icons-react/icons/cloud-upload";
+import KubaiFileImage from "kubai-icons-react/icons/file-image";
+import KubaiFileSpreadsheet from "kubai-icons-react/icons/file-spreadsheet";
+import KubaiFileText from "kubai-icons-react/icons/file-text";
+import KubaiFlask from "kubai-icons-react/icons/flask";
+import KubaiTrash from "kubai-icons-react/icons/trash";
+import KubaiWaves from "kubai-icons-react/icons/waves";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +28,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Item,
   ItemActions,
@@ -35,7 +37,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { RaisedButton } from "@/components/ui/raised-button";
 import { Separator } from "@/components/ui/separator";
@@ -76,16 +77,16 @@ function formatBytes(bytes: number | null): string {
 function getFileIcon(fileName: string) {
   const lower = fileName.toLowerCase();
   if (lower.endsWith(".xlsx") || lower.endsWith(".xlsm")) {
-    return FileSpreadsheet;
+    return KubaiFileSpreadsheet;
   }
   if (
     lower.endsWith(".png") ||
     lower.endsWith(".jpg") ||
     lower.endsWith(".jpeg")
   ) {
-    return FileImage;
+    return KubaiFileImage;
   }
-  return FileText;
+  return KubaiFileText;
 }
 
 const UploadFileRow = React.memo(function UploadFileRow({
@@ -126,19 +127,30 @@ const UploadFileRow = React.memo(function UploadFileRow({
         role="listitem"
         variant="outline"
         size="sm"
+        data-kubai-trigger
         className={rowAccentCls}
       >
         <ItemMedia
           variant="icon"
           className={
             item.status === "error"
-              ? "bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]"
+              ? "bg-[#FEE2E2] border-[#FCA5A5]"
               : item.status === "processing"
-                ? "bg-[#FEF3C7] border-[#FDE68A] text-[#B45309]"
-                : "bg-[#EEF2FF] border-[#C7D2FE] text-[#3B3E95]"
+                ? "bg-[#FEF3C7] border-[#FDE68A]"
+                : "bg-[#EEF2FF] border-[#C7D2FE]"
           }
         >
-          <Icon className="w-4 h-4" aria-hidden="true" />
+          <Icon
+            size={20}
+            color={
+              item.status === "error"
+                ? "#B91C1C"
+                : item.status === "processing"
+                  ? "#B45309"
+                  : "#3B3E95"
+            }
+            trigger="parent"
+          />
         </ItemMedia>
 
         <ItemContent>
@@ -243,6 +255,7 @@ export function UploadDropzone({
   title,
   description,
   hint,
+  kind = "wave",
   items,
   activeItemId,
   allowSelectActive = false,
@@ -257,6 +270,7 @@ export function UploadDropzone({
   title: string;
   description: string;
   hint: string;
+  kind?: "wave" | "lab";
   items: UploadedFileItem[];
   activeItemId?: string | null;
   allowSelectActive?: boolean;
@@ -279,17 +293,17 @@ export function UploadDropzone({
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const surfaceCls = isProcessing
-    ? "border-[#F59E0B] bg-[#FFFDF7]"
+    ? "border-[#F59E0B] bg-gradient-to-b from-[#FFFDF7] to-[#FEF9EC]"
     : errorCount > 0 && uploadedCount === 0
-      ? "border-[#FCA5A5] bg-[#FEF2F2]/60"
+      ? "border-[#FCA5A5] bg-gradient-to-b from-[#FFFFFF] to-[#FEF2F2]/70"
       : uploadedCount > 0
-        ? "border-[#86EFAC] bg-[#F7FEF9]/80"
+        ? "border-[#86EFAC] bg-gradient-to-b from-[#FFFFFF] to-[#F7FEF9]/80"
         : dragOver
-          ? "border-dashed border-[#3B3E95] bg-[#EEF2FF]/65"
-          : "border-dashed border-[#768396] bg-[#F8FAFC]/70 hover:border-[#3B3E95]";
+          ? "border-[#3B3E95] bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF]"
+          : "border-[#9DB0C4] bg-gradient-to-b from-[#FFFFFF] to-[#F6F8FB] hover:border-[#3B3E95]";
 
   return (
-    <Card
+    <section
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -303,64 +317,75 @@ export function UploadDropzone({
           onFilesSelected(dropped);
         }
       }}
-      className={`gap-3 py-3.5 shadow-none transition-colors duration-150 ${surfaceCls}`}
+      className={`rounded-[16px] border-[1.5px] border-dashed px-[22px] py-5 shadow-[inset_0_1px_0_#ffffff,0_1px_1px_rgba(15,23,42,0.05),0_10px_24px_-10px_rgba(15,23,42,0.14)] transition-colors duration-150 ${surfaceCls}`}
     >
-      <CardHeader className="px-4 gap-1">
-        <CardTitle className="text-[14px] text-[#0F172A]">{title}</CardTitle>
-        <CardDescription className="text-[13px] text-[#475569]">
-          {description}
-        </CardDescription>
+      <div
+        data-kubai-trigger
+        className="flex items-start justify-between gap-3 pb-4 border-b border-[#E2E8F0] shadow-[0_1px_0_#ffffff]"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <span className="size-[46px] rounded-[13px] border border-[#C7D2FE] bg-gradient-to-b from-[#F5F7FF] to-[#E8EDFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(59,62,149,0.14)] inline-flex items-center justify-center shrink-0">
+            {kind === "lab" ? (
+              <KubaiFlask size={24} color="#3B3E95" trigger="parent" />
+            ) : (
+              <KubaiWaves size={24} color="#3B3E95" trigger="parent" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <h3 className="m-0 text-[16px] font-bold tracking-[-0.01em] text-[#0F172A]">
+              {title}
+            </h3>
+            <p className="mt-0.5 mb-0 text-[13.5px] text-[#64748B] leading-[1.4]">
+              {description}
+            </p>
+          </div>
+        </div>
 
-        <CardAction>
-          {isProcessing ? (
-            <Badge
-              role="status"
-              aria-live="polite"
-              variant="secondary"
-              className="bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
-            >
-              <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-              <span>Memproses {processingCount} file</span>
-            </Badge>
-          ) : uploadedCount > 0 ? (
-            <Badge
-              role="status"
-              aria-live="polite"
-              variant="secondary"
-              className="bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
-            >
-              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-              <span>{uploadedCount} file terunggah</span>
-            </Badge>
-          ) : errorCount > 0 ? (
-            <Badge
-              role="status"
-              aria-live="polite"
-              variant="destructive"
-              className="bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5]"
-            >
-              <AlertCircle className="w-3 h-3" aria-hidden="true" />
-              <span>{errorCount} gagal</span>
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              className="border-[#CBD5E1] text-[#475569] bg-white"
-            >
-              <span>Multi-file</span>
-            </Badge>
-          )}
-        </CardAction>
-      </CardHeader>
+        {(isProcessing || uploadedCount > 0 || errorCount > 0) && (
+          <div className="shrink-0">
+            {isProcessing ? (
+              <Badge
+                role="status"
+                aria-live="polite"
+                variant="secondary"
+                className="bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
+              >
+                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                <span>Memproses {processingCount} file</span>
+              </Badge>
+            ) : uploadedCount > 0 ? (
+              <Badge
+                role="status"
+                aria-live="polite"
+                variant="secondary"
+                className="bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
+              >
+                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                <span>{uploadedCount} file</span>
+              </Badge>
+            ) : (
+              <Badge
+                role="status"
+                aria-live="polite"
+                variant="destructive"
+                className="bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5]"
+              >
+                <AlertCircle className="w-3 h-3" aria-hidden="true" />
+                <span>{errorCount} gagal</span>
+              </Badge>
+            )}
+          </div>
+        )}
+      </div>
 
       {isProcessing ? (
-        <CardContent className="px-4">
+        <div className="pt-3.5">
           <Progress value={Math.max(15, progressPct)} aria-label={`Progres unggah ${title}`} />
-        </CardContent>
+        </div>
       ) : null}
 
       {totalCount > 0 ? (
-        <CardContent className="px-4">
+        <div className="pt-3.5">
           <ItemGroup aria-label={`Daftar file ${title}`}>
             <AnimatePresence initial={false}>
               {items.map((item) => (
@@ -376,18 +401,21 @@ export function UploadDropzone({
               ))}
             </AnimatePresence>
           </ItemGroup>
-        </CardContent>
+        </div>
       ) : null}
 
-      <div className="px-4">
-        <Separator className="bg-[#E2E8F0]" />
-      </div>
-
-      <CardFooter className="px-4 justify-between gap-2 pt-0.5">
-        <p id={helpId} className="text-[13px] text-[#475569] min-w-0 truncate">
+      <div className="flex items-center justify-between gap-4 pt-4">
+        <p
+          id={helpId}
+          className={`text-[13px] min-w-0 truncate ${
+            totalCount > 0 ? "text-[#0F172A] font-medium" : "text-[#64748B]"
+          }`}
+        >
           {totalCount === 0
-            ? `${hint} · Bisa pilih / seret banyak file`
-            : `${uploadedCount} berhasil${errorCount > 0 ? `, ${errorCount} gagal` : ""} · Seret atau tambah file lagi`}
+            ? hint
+            : errorCount > 0
+              ? `${uploadedCount} berhasil, ${errorCount} gagal`
+              : `${uploadedCount} file dipilih`}
         </p>
 
         <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -396,25 +424,27 @@ export function UploadDropzone({
               type="button"
               variant="ghost"
               size="sm"
+              data-kubai-trigger
               onClick={onClearAll}
               aria-label={`Hapus semua file ${title}`}
-              className="min-h-[44px] h-11 px-2.5 text-[13px] text-[#475569] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+              className="min-h-[42px] h-[42px] px-2.5 text-[13px] text-[#64748B] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
             >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <KubaiTrash size={17} color="#B91C1C" trigger="parent" />
               <span>Reset</span>
             </Button>
           ) : null}
 
           <label
             htmlFor={inputId}
+            data-kubai-trigger
             aria-disabled={isProcessing}
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[#3B3E95] text-[13px] font-semibold transition-colors duration-150 ${
+            className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-[12px] border border-[#CBD5E1] bg-gradient-to-b from-white to-[#EEF2F7] shadow-[inset_0_1px_0_#ffffff,0_1px_2px_rgba(15,23,42,0.12),0_4px_8px_-4px_rgba(15,23,42,0.16)] text-[#3B3E95] text-[13.5px] font-semibold transition-all duration-150 ${
               isProcessing
                 ? "opacity-50 pointer-events-none"
-                : "hover:bg-[#EEF2FF] hover:border-[#3B3E95] cursor-pointer"
+                : "hover:from-white hover:to-[#EEF2FF] hover:border-[#3B3E95] cursor-pointer active:from-[#E9EEF5] active:to-[#F4F7FB] active:shadow-[inset_0_2px_3px_rgba(15,23,42,0.16)] active:translate-y-[0.5px]"
             }`}
           >
-            <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+            <KubaiCloudUpload size={18} color="#3B3E95" trigger="parent" />
             <span>{totalCount > 0 ? "Tambah file" : "Pilih file"}</span>
           </label>
           <input
@@ -433,8 +463,8 @@ export function UploadDropzone({
             }}
           />
         </div>
-      </CardFooter>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -495,6 +525,7 @@ export function TelemetryRail({
   activeModsCount,
   totalMods,
   frpMediaSummary,
+  frpMediaItems = [],
   readinessPct,
   missingParams,
   extraWarnings,
@@ -514,6 +545,7 @@ export function TelemetryRail({
   activeModsCount: number;
   totalMods: number;
   frpMediaSummary: string;
+  frpMediaItems?: Array<{ label: string; qty: number }>;
   readinessPct: number;
   missingParams: Array<{ key: string; label: string; inputId: string }>;
   extraWarnings: string[];
@@ -523,134 +555,215 @@ export function TelemetryRail({
   onFocusMissing: (inputId: string) => void;
 }) {
   const hasAlert = isVelOver || missingParams.length > 0 || extraWarnings.length > 0;
+  const okPct = Math.min(50, Math.max(0, velGaugePct));
+  const overPct = isVelOver ? Math.max(0, Math.min(50, velGaugePct - 50)) : 0;
+  const okMask = `linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / ${Math.max(0.1, (30 * okPct) / 100).toFixed(4)}) 100% repeat-x`;
+  const overMask = `linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / ${Math.max(0.1, (30 * overPct) / 100).toFixed(4)}) 100% repeat-x`;
+  const velFormatted = frpVelocity.toLocaleString("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const velDelta = frpVelocity - 15;
+  const velDeltaLabel = `${velDelta >= 0 ? "+" : ""}${velDelta.toLocaleString("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+  const mediaColors = ["#3B3E95", "#A5B4FC", "#4F6BED"];
 
   return (
     <aside
       aria-label="Ringkasan langsung BoM"
-      className="xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#D8E1EC] bg-gradient-to-b from-[#F4F7FB] to-[#ECF1F7] xl:overflow-y-auto p-5 xl:px-5 xl:py-4 flex flex-col justify-between gap-3"
+      className="scrollbar-none xl:self-start xl:sticky xl:top-16 xl:h-[calc(100dvh-64px)] xl:border-l border-t xl:border-t-0 border-[#D8E1EC] bg-gradient-to-b from-[#F4F7FB] to-[#ECF1F7] xl:overflow-y-auto p-5 xl:px-5 xl:py-4 flex flex-col justify-between gap-3"
     >
       <div className="space-y-3">
-        <Card className="py-3.5 gap-3">
-          <CardHeader className="px-4 pb-0">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[12.5px] font-medium text-[#64748B]">
-                  Target kapasitas ({systemType})
-                </div>
-                <div className="mt-1 text-[24px] font-semibold tracking-[-0.025em] text-[#0F172A] tabular-nums leading-none">
-                  {capacityCmd.toLocaleString("id-ID")}{" "}
-                  <span className="text-[13px] font-normal text-[#475569]">m³/hari</span>
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-[12px] text-[#64748B] mb-1">Material</div>
-                <Badge
-                  variant="outline"
-                  className="bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] text-[#3B3E95] border-[#C7D2FE]"
-                >
-                  {wettedMaterial}
-                </Badge>
-              </div>
-            </div>
-          </CardHeader>
-
-          <div className="px-4">
-            <Separator />
-          </div>
-
-          <CardContent className="px-4 space-y-3">
+        <article className="spec-card">
+          <header className="spec-top">
             <div>
-              <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                <span className="text-[#475569]">Kecepatan FRP 2472</span>
-                <span
-                  className={`mono-num font-semibold ${
-                    isVelOver ? "text-[#B91C1C]" : "text-[#0F172A]"
-                  }`}
-                >
-                  {frpVelocity.toFixed(2)} m/h
-                </span>
-              </div>
-              <div className="gauge-track" aria-hidden="true">
-                <div
-                  className={`gauge-fill ${isVelOver ? "is-over" : ""}`}
-                  style={{ width: `${velGaugePct.toFixed(1)}%` }}
-                />
-                <div className="gauge-limit-mark" title="Batas aman 15 m/h" />
-              </div>
-              <div className="mt-1 flex items-center justify-end text-[12px] text-[#64748B] tabular-nums">
-                <span>Batas aman 15 m/h</span>
+              <div className="spec-lbl">Kapasitas target {systemType}</div>
+              <div className="spec-cap">
+                {capacityCmd.toLocaleString("id-ID")}
+                <small>m³/hari</small>
               </div>
             </div>
+            <div className="spec-mat">
+              Material<b>{wettedMaterial}</b>
+            </div>
+          </header>
 
-            <Separator />
+          <section
+            className={`spec-band ${isVelOver ? "is-warn" : ""}`}
+            aria-label={
+              isVelOver
+                ? "Kecepatan FRP melewati batas"
+                : "Kecepatan FRP dalam batas aman"
+            }
+          >
+            <div className="spec-band-head">
+              <span className="spec-lbl">Kecepatan di FRP 2472</span>
+              <span className="spec-vel">
+                {velFormatted}
+                <small>m/h</small>
+              </span>
+            </div>
+            <div
+              className="spec-gauge"
+              role="img"
+              aria-label={`Kecepatan ${velFormatted} m/h pada skala 0 sampai 30, batas aman 15`}
+            >
+              {okPct > 0 && (
+                <div
+                  className="spec-gauge-ok"
+                  style={{
+                    width: `${okPct.toFixed(2)}%`,
+                    WebkitMask: okMask,
+                    mask: okMask,
+                  }}
+                />
+              )}
+              {overPct > 0 && (
+                <div
+                  className="spec-gauge-over"
+                  style={{
+                    width: `${overPct.toFixed(2)}%`,
+                    WebkitMask: overMask,
+                    mask: overMask,
+                  }}
+                />
+              )}
+              <div className="spec-gauge-limit" title="Batas aman 15 m/h" />
+            </div>
+            <div className="spec-under">
+              <span className="spec-under-lim">Batas aman 15</span>
+              <span className="spec-under-del">{velDeltaLabel}</span>
+            </div>
+          </section>
 
-            <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 gap-x-3 text-[13px]">
-              <dt className="text-[#475569]">Raw Water TDS</dt>
-              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-                {rawTds.toLocaleString("id-ID")} ppm
+          <dl className="spec-dl">
+            <div className="spec-row">
+              <dt>TDS air baku</dt>
+              <dd>
+                {rawTds.toLocaleString("id-ID")} <small>ppm</small>
               </dd>
-              <dt className="text-[#475569]">Aturan aktif</dt>
-              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-                {rulesCount} aturan
-              </dd>
-              <dt className="text-[#475569]">Modul aktif</dt>
-              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
+            </div>
+            <div className="spec-row">
+              <dt>Rule aktif</dt>
+              <dd>{rulesCount}</dd>
+            </div>
+            {frpMediaItems.length > 0 ? (
+              <div className="spec-row is-col">
+                <dt>Media FRP</dt>
+                <div
+                  className="spec-seg"
+                  role="img"
+                  aria-label={frpMediaItems
+                    .map((item) => `${item.qty} ${item.label.toLowerCase()}`)
+                    .join(" dan ")}
+                >
+                  {frpMediaItems.map((item, idx) => {
+                    const segMask = `linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / ${Math.max(1, item.qty)}) 100% repeat-x`;
+                    return (
+                      <i
+                        key={item.label}
+                        className={idx === 0 ? "a" : "b"}
+                        style={{
+                          flex: item.qty,
+                          WebkitMask: segMask,
+                          mask: segMask,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="spec-key">
+                  {frpMediaItems.map((item, idx) => (
+                    <span key={item.label}>
+                      <s
+                        style={{
+                          background: mediaColors[idx % mediaColors.length],
+                        }}
+                      />
+                      <b>{item.qty}</b> {item.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="spec-row">
+                <dt>Media FRP</dt>
+                <dd>{frpMediaSummary}</dd>
+              </div>
+            )}
+            <div className="spec-row">
+              <dt>Modul terpakai</dt>
+              <dd>
                 {activeModsCount} / {totalMods || 21}
               </dd>
-              <dt className="text-[#475569]">Media FRP</dt>
-              <dd className="font-semibold text-[#0F172A] text-right tabular-nums">
-                {frpMediaSummary}
-              </dd>
-            </dl>
-
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-[12.5px]">
-                <span className="text-[#475569]">Kesiapan data</span>
-                <span className="font-semibold text-[#3B3E95] tabular-nums">
-                  {readinessPct}%
-                </span>
-              </div>
-              <Progress value={readinessPct} aria-label="Kesiapan data proyek" />
             </div>
-          </CardContent>
-        </Card>
+            <div className="spec-row is-col">
+              <div className="flex items-center justify-between gap-3">
+                <dt>Data terisi</dt>
+                <dd>{readinessPct}%</dd>
+              </div>
+              <div
+                className="spec-bar"
+                role="progressbar"
+                aria-label="Data terisi"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={readinessPct}
+              >
+                <i style={{ width: `${Math.max(0, Math.min(100, readinessPct))}%` }} />
+              </div>
+            </div>
+          </dl>
+        </article>
 
         {hasAlert ? (
-          <Alert className="border-[#F59E0B]/50 bg-gradient-to-b from-[#FFFDF4] to-[#FEF3C7]/70 text-[#92400E]">
-            <AlertCircle className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
-            <AlertTitle className="text-[13px] text-[#B45309]">
-              Peringatan engineering
-            </AlertTitle>
-            <AlertDescription>
-              <ul className="space-y-1 text-[12.5px] text-[#0F172A] leading-snug mt-0.5">
-                {isVelOver ? (
-                  <li>
-                    Kecepatan filtrasi {frpVelocity.toFixed(2)} m/h melebihi batas 15 m/h pada FRP 2472.
-                  </li>
-                ) : null}
-                {missingParams.length > 0 ? (
-                  <li>
-                    <span>{missingParams.length} parameter lab belum terisi: </span>
-                    {missingParams.map((mp, idx) => (
-                      <span key={mp.key} className="whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onFocusMissing(mp.inputId)}
-                          className="inline-block py-0.5 font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
-                        >
-                          {mp.label}
-                        </button>
-                        {idx < missingParams.length - 1 ? ", " : "."}
-                      </span>
-                    ))}
-                  </li>
-                ) : null}
-                {extraWarnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
+          <div
+            role="alert"
+            className="flex gap-2.5 rounded-[12px] border border-[#EBD9A8] bg-gradient-to-b from-[#FBF0D4] to-[#FDF6E4] px-4 py-3 text-[13.5px] leading-[1.45] text-[#5F4610] shadow-[inset_0_2px_4px_rgba(120,85,10,0.10),0_1px_0_#ffffff]"
+          >
+            <AlertCircle
+              className="w-[18px] h-[18px] shrink-0 mt-0.5 text-[#B07A12]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <b className="block font-bold text-[#7A5410]">Perlu dicek</b>
+              {missingParams.length > 0 ? (
+                <p className="m-0">
+                  {missingParams.map((mp, idx) => (
+                    <span key={mp.key} className="whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onFocusMissing(mp.inputId)}
+                        className="font-semibold text-[#3B3E95] underline underline-offset-2 hover:text-[#2B2E73]"
+                      >
+                        {mp.label}
+                      </button>
+                      {idx < missingParams.length - 2
+                        ? ", "
+                        : idx === missingParams.length - 2
+                          ? ", dan "
+                          : " "}
+                    </span>
+                  ))}
+                  belum terisi.
+                </p>
+              ) : null}
+              {extraWarnings.map((w, idx) => (
+                <p key={idx} className="m-0 mt-1">
+                  {w}
+                </p>
+              ))}
+              {missingParams.length === 0 &&
+              extraWarnings.length === 0 &&
+              isVelOver ? (
+                <p className="m-0">
+                  Kecepatan filtrasi {velFormatted} m/h melebihi batas 15 m/h pada FRP 2472.
+                </p>
+              ) : null}
+            </div>
+          </div>
         ) : (
           <Alert variant="success" role="status">
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -661,35 +774,40 @@ export function TelemetryRail({
         )}
       </div>
 
-      <Card className="py-3.5 px-4 gap-3">
-        <div className="flex items-start gap-2.5">
-          <Checkbox
+      <div className="rounded-[14px] border border-[#D8E1EC] bg-gradient-to-b from-white to-[#F6F8FB] p-4 shadow-[inset_0_1px_0_#ffffff,0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-10px_rgba(15,23,42,0.16)]">
+        <label
+          htmlFor="chk-verify"
+          className="flex items-center gap-2.5 text-[13.5px] font-medium text-[#0F172A] leading-snug cursor-pointer select-none"
+        >
+          <input
             id="chk-verify"
+            type="checkbox"
             name="dataVerified"
             checked={dataVerified}
-            onCheckedChange={(checked) => onToggleVerified(checked === true)}
-            className="mt-0.5"
+            onChange={(e) => onToggleVerified(e.target.checked)}
+            className="sr-only peer"
           />
-          <Label
-            htmlFor="chk-verify"
-            className="text-[13px] font-medium text-[#0F172A] leading-snug cursor-pointer"
+          <span
+            aria-hidden="true"
+            className="size-5 shrink-0 rounded-[6px] border border-[#CBD5E1] bg-[#F1F5F9] shadow-[inset_0_2px_3px_rgba(15,23,42,0.16),0_1px_0_#ffffff] grid place-items-center transition-all peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#4F6BED] peer-checked:bg-gradient-to-b peer-checked:from-[#4F6BED] peer-checked:to-[#3B3E95] peer-checked:border-[#2B2E73] peer-checked:shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
           >
-            Saya telah memverifikasi angka Uji Lab dan WAVE
-          </Label>
-        </div>
+            <Check className="w-3 h-3 text-white transition-opacity" strokeWidth={3.5} />
+          </span>
+          <span>Angka uji lab dan WAVE sudah saya cek</span>
+        </label>
 
         <RaisedButton
           type="submit"
           size="lg"
-          disabled={submitting}
-          className="w-full"
+          disabled={submitting || !dataVerified}
+          className="w-full mt-3.5 rounded-[12px] text-[14.5px] disabled:text-[#94A3B8] disabled:bg-none disabled:bg-[#F1F5F9] disabled:border-[#E2E8F0] disabled:shadow-[inset_0_1px_0_#ffffff]"
         >
           {submitting ? (
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
           ) : null}
-          <span>Hitung &amp; Rakit BoM 16 Kategori</span>
+          <span>{submitting ? "Menghitung BoM..." : "Hitung BoM"}</span>
         </RaisedButton>
-      </Card>
+      </div>
     </aside>
   );
 }

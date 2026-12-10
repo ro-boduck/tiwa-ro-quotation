@@ -191,90 +191,28 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                   <span className="font-semibold text-[13.5px] text-[#0F172A] tabular-nums">
                     {formatRp(subtotal)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddingCat(addingCat === cat.code ? null : cat.code);
-                      setOpenCats({ ...openCats, [cat.code]: true });
-                    }}
-                    aria-label={`Tambah item ke ${cat.name}`}
-                    className="w-8 h-8 inline-flex items-center justify-center text-[#3B3E95] hover:bg-[#EEF2FF] rounded-[8px] border border-[#E2E8F0] bg-white transition-colors"
-                  >
-                    <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                  </button>
                 </div>
               </div>
 
               {expanded && (
                 <div className="overflow-x-auto">
-                  {addingCat === cat.code && (
-                    <div className="p-3.5 bg-[#F1F5F9] border-b border-[#E2E8F0] flex flex-wrap items-end gap-2.5">
-                      <div className="flex-1 min-w-[200px]">
-                        <label className="block text-[12px] font-medium text-[#475569] mb-1">
-                          Nama Komponen / Jasa
-                        </label>
-                        <input
-                          type="text"
-                          value={newName}
-                          onChange={(e) => setNewName(e.target.value)}
-                          placeholder="Contoh: Dable niple SS316 1/2 inch"
-                          className="tiwa-input h-9 text-[13px]"
-                        />
-                      </div>
-                      <div className="w-20">
-                        <label className="block text-[12px] font-medium text-[#475569] mb-1">Qty</label>
-                        <input
-                          type="number"
-                          value={newQty}
-                          onChange={(e) => setNewQty(Number(e.target.value || 1))}
-                          className="tiwa-input h-9 text-[13px]"
-                        />
-                      </div>
-                      <div className="w-32">
-                        <label className="block text-[12px] font-medium text-[#475569] mb-1">Harga (Rp)</label>
-                        <input
-                          type="number"
-                          value={newCost}
-                          onChange={(e) => setNewCost(Number(e.target.value || 0))}
-                          className="tiwa-input h-9 text-[13px]"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={savingSection}
-                        onClick={() => handleAddRow(cat.code)}
-                        className="tiwa-primary-btn min-h-[36px] text-xs"
-                      >
-                        {savingSection && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                        <span>Simpan Item</span>
-                      </button>
-                    </div>
-                  )}
-
                   {catItems.length === 0 ? (
-                    <div className="px-4 py-3 text-[12.5px] text-[#64748B] flex items-center justify-between">
-                      <span>Belum ada item aktif pada blok ini.</span>
-                      <button
-                        type="button"
-                        onClick={() => setAddingCat(cat.code)}
-                        className="text-[#3B3E95] hover:underline font-semibold"
-                      >
-                        Tambah komponen
-                      </button>
+                    <div className="px-4 py-3 text-[12.5px] text-[#64748B]">
+                      Belum ada item aktif pada blok ini.
                     </div>
                   ) : (
                     <table className="w-full text-[12px] text-left">
                       <thead>
                         <tr className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0] font-medium">
-                          <th className="py-2.5 px-2.5 w-8">Aktif</th>
-                          <th className="py-2.5 px-2 min-w-[130px]">Nama Komponen / Jasa</th>
-                          <th className="py-2.5 px-1.5 w-14 text-right">Qty</th>
-                          <th className="py-2.5 px-1.5 w-10">Unit</th>
-                          <th className="py-2.5 px-1.5 w-24 text-right">Harga</th>
-                          <th className="py-2.5 px-1.5 w-16 text-right">Ongkir</th>
-                          <th className="py-2.5 px-2 w-24 text-right whitespace-nowrap">Total</th>
-                          <th className="py-2.5 px-1.5 w-20">Sumber</th>
-                          <th className="py-2.5 px-2.5 w-20 text-right">Aksi</th>
+                          <th className="py-2.5 px-2.5 w-8 text-left">Aktif</th>
+                          <th className="py-2.5 px-2 min-w-[130px] text-left">Nama Komponen / Jasa</th>
+                          <th className="py-2.5 px-1.5 w-14 text-left">Qty</th>
+                          <th className="py-2.5 px-1.5 w-10 text-left">Unit</th>
+                          <th className="py-2.5 px-1.5 w-24 text-left">Harga</th>
+                          <th className="py-2.5 px-1.5 w-16 text-left">Ongkir</th>
+                          <th className="py-2.5 px-2 w-24 text-left whitespace-nowrap">Total</th>
+                          <th className="py-2.5 px-1.5 w-20 text-left">Sumber</th>
+                          <th className="py-2.5 px-2.5 w-20 text-left">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E2E8F0]">
@@ -325,10 +263,13 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                               <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
+                                  min={0}
+                                  step="any"
                                   aria-label={`Kuantitas ${it.item_name}`}
                                   defaultValue={it.qty}
                                   onBlur={(e) => {
-                                    const v = Number(e.target.value || 0);
+                                    const v = Math.max(0, Number(e.target.value || 0));
+                                    e.target.value = String(v);
                                     if (v !== it.qty) handleFieldSave(it, { qty: v });
                                   }}
                                   className="w-12 text-right px-1.5 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
@@ -338,10 +279,12 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                               <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
+                                  min={0}
                                   aria-label={`Harga satuan ${it.item_name}`}
                                   defaultValue={it.unit_cost}
                                   onBlur={(e) => {
-                                    const v = Number(e.target.value || 0);
+                                    const v = Math.max(0, Number(e.target.value || 0));
+                                    e.target.value = String(v);
                                     if (v !== it.unit_cost) handleFieldSave(it, { unit_cost: v });
                                   }}
                                   className={`w-[84px] text-right px-1.5 h-8 border rounded-[6px] bg-white tabular-nums ${
@@ -354,10 +297,12 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                               <td className="py-2 px-1.5 text-right">
                                 <input
                                   type="number"
+                                  min={0}
                                   aria-label={`Ongkir ${it.item_name}`}
                                   defaultValue={it.shipping_cost}
                                   onBlur={(e) => {
-                                    const v = Number(e.target.value || 0);
+                                    const v = Math.max(0, Number(e.target.value || 0));
+                                    e.target.value = String(v);
                                     if (v !== it.shipping_cost) handleFieldSave(it, { shipping_cost: v });
                                   }}
                                   className="w-[58px] text-right px-1.5 h-8 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[6px] bg-white tabular-nums"
@@ -406,6 +351,77 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                         })}
                       </tbody>
                     </table>
+                  )}
+
+                  {addingCat === cat.code ? (
+                    <div className="p-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex flex-wrap items-end gap-2.5">
+                      <div className="flex-1 min-w-[200px]">
+                        <label className="block text-[12px] font-medium text-[#475569] mb-1">
+                          Nama Komponen / Jasa
+                        </label>
+                        <input
+                          type="text"
+                          value={newName}
+                          onChange={(e) => setNewName(e.target.value)}
+                          placeholder="Contoh: Double nipple SS316 1/2 inch"
+                          className="tiwa-input h-9 text-[13px] bg-white"
+                        />
+                      </div>
+                      <div className="w-20">
+                        <label className="block text-[12px] font-medium text-[#475569] mb-1">Qty</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={newQty}
+                          onChange={(e) => setNewQty(Math.max(0, Number(e.target.value || 0)))}
+                          className="tiwa-input h-9 text-[13px] bg-white tabular-nums"
+                        />
+                      </div>
+                      <div className="w-36">
+                        <label className="block text-[12px] font-medium text-[#475569] mb-1">Harga (Rp)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={newCost}
+                          onChange={(e) => setNewCost(Math.max(0, Number(e.target.value || 0)))}
+                          className="tiwa-input h-9 text-[13px] bg-white tabular-nums"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAddingCat(null)}
+                          className="tiwa-secondary-btn min-h-[36px] text-xs"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingSection || !newName.trim()}
+                          onClick={() => handleAddRow(cat.code)}
+                          className="tiwa-primary-btn min-h-[36px] text-xs"
+                        >
+                          {savingSection && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                          <span>Simpan Item</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-4 py-2.5 bg-[#FAFBFD] border-t border-[#E2E8F0] flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingCat(cat.code);
+                          setOpenCats({ ...openCats, [cat.code]: true });
+                        }}
+                        aria-label={`Tambah item ke ${cat.name}`}
+                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-dashed border-[#CBD5E1] bg-white px-4 py-1.5 text-[12.5px] font-semibold text-[#3B3E95] shadow-[inset_0_1px_0_#ffffff,0_1px_2px_rgba(15,23,42,0.05)] hover:border-[#3B3E95] hover:bg-[#EEF2FF] active:translate-y-[0.5px] transition-all"
+                      >
+                        <Plus className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                        <span>Tambah komponen / jasa</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

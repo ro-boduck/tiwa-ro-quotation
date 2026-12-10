@@ -3,13 +3,14 @@
 import "./new-project.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Database, Loader2 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { RaisedButton } from "@/components/ui/raised-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { api } from "@/lib/api";
+import { api, getAuthToken } from "@/lib/api";
 import {
   SegmentedRadioGroup,
   TelemetryRail,
@@ -64,7 +65,6 @@ export default function NewProjectPage() {
   const propNoRef = useRef<HTMLInputElement | null>(null);
   const clientNameRef = useRef<HTMLInputElement | null>(null);
 
-  const [presetKey, setPresetKey] = useState("finns");
   const [proposalNo, setProposalNo] = useState("BWRO 106/XI/2026");
   const [clientName, setClientName] = useState("RESORT BALI BARU");
   const [attnName, setAttnName] = useState("Chief Engineering");
@@ -95,6 +95,17 @@ export default function NewProjectPage() {
   const [ironPpm, setIronPpm] = useState<number>(0.05);
   const [manganesePpm, setManganesePpm] = useState<number>(0.02);
   const [coliform, setColiform] = useState<number>(0);
+  const [extraLabParams, setExtraLabParams] = useState<
+    Array<{
+      key: string;
+      label: string;
+      value: string;
+      unit: string;
+      limit: string;
+      status?: string | null;
+      autoDetected?: boolean;
+    }>
+  >([]);
   const [dataVerified, setDataVerified] = useState<boolean>(false);
 
   const [feedFlow, setFeedFlow] = useState<number>(8.0);
@@ -107,7 +118,7 @@ export default function NewProjectPage() {
   const [pvQty, setPvQty] = useState<number>(1);
   const [elementsPerPv, setElementsPerPv] = useState<number>(4);
 
-  const [powerSupply, setPowerSupply] = useState("3ph_380v");
+  const [powerSupply, setPowerSupply] = useState("3ph_380v_1ph_220v");
   const [isCoastal, setIsCoastal] = useState(false);
   const [includeDist, setIncludeDist] = useState(true);
   const [projectNotes, setProjectNotes] = useState("");
@@ -205,27 +216,173 @@ export default function NewProjectPage() {
     showToast(`Data WAVE diterapkan dari ${labelName} (${capDay} m³/hari)`);
   };
 
+  const cleanNum = (val: unknown, dec = 4) => Number(Number(val).toFixed(dec));
+
+  const STANDARD_FORM_LAB_KEYS = new Set([
+    "tds_ppm",
+    "turbidity_ntu",
+    "ph",
+    "chlorine_ppm",
+    "chloride_ppm",
+    "silica_ppm",
+    "sdi",
+    "temperature_c",
+    "h2s_ppm",
+    "source_water_type",
+    "hardness_ppm",
+    "iron_ppm",
+    "manganese_ppm",
+    "coliform_cfu",
+    "sample_source_name",
+    "lab_name",
+    "extractor_mode",
+    "source_quotes",
+    "lab_image_path",
+    "lab_image_paths",
+    "uploaded_filename",
+    "uploaded_filenames",
+    "matched_fields_count",
+    "extra_parameters",
+  ]);
+
+  const KNOWN_EXTRA_LAB_META: Record<string, { label: string; unit: string }> = {
+    calcium_ppm: { label: "Kalsium (Ca)", unit: "mg/L" },
+    magnesium_ppm: { label: "Magnesium (Mg)", unit: "mg/L" },
+    bicarbonate_ppm: { label: "Bikarbonat (HCO3)", unit: "mg/L" },
+    sulfate_ppm: { label: "Sulfat (SO4)", unit: "mg/L" },
+    aluminium_ppm: { label: "Aluminium (Al)", unit: "mg/L" },
+    toc_ppm: { label: "TOC / Zat Organik", unit: "mg/L" },
+    oil_grease_ppm: { label: "Oil & Grease", unit: "mg/L" },
+    color_tcu: { label: "Warna (Color)", unit: "TCU" },
+  };
+
   const applyLabParams = (
     l: Record<string, unknown>,
     labelName: string
   ) => {
-    if (l.tds_ppm != null) setRawTds(Number(l.tds_ppm));
-    if (l.turbidity_ntu != null) setTurbidity(Number(l.turbidity_ntu));
-    if (l.ph != null) setPh(Number(l.ph));
-    if (l.chlorine_ppm != null) setChlorine(Number(l.chlorine_ppm));
-    if (l.chloride_ppm != null) setChloridePpm(Number(l.chloride_ppm));
-    if (l.silica_ppm != null) setSilicaPpm(Number(l.silica_ppm));
-    if (l.sdi != null) setSdiVal(Number(l.sdi));
-    if (l.temperature_c != null) setTemperatureC(Number(l.temperature_c));
-    if (l.h2s_ppm != null) setH2sPpm(Number(l.h2s_ppm));
+    if (l.tds_ppm != null) setRawTds(cleanNum(l.tds_ppm, 2));
+    if (l.turbidity_ntu != null) setTurbidity(cleanNum(l.turbidity_ntu, 3));
+    if (l.ph != null) setPh(cleanNum(l.ph, 2));
+    if (l.chlorine_ppm != null) setChlorine(cleanNum(l.chlorine_ppm, 3));
+    if (l.chloride_ppm != null) setChloridePpm(cleanNum(l.chloride_ppm, 2));
+    if (l.silica_ppm != null) setSilicaPpm(cleanNum(l.silica_ppm, 2));
+    if (l.sdi != null) setSdiVal(cleanNum(l.sdi, 2));
+    if (l.temperature_c != null) setTemperatureC(cleanNum(l.temperature_c, 1));
+    if (l.h2s_ppm != null) setH2sPpm(cleanNum(l.h2s_ppm, 3));
     if (l.source_water_type) setSourceWaterType(String(l.source_water_type));
-    if (l.hardness_ppm != null) setHardness(Number(l.hardness_ppm));
-    if (l.iron_ppm != null) setIronPpm(Number(l.iron_ppm));
-    if (l.manganese_ppm != null) setManganesePpm(Number(l.manganese_ppm));
-    if (l.coliform_cfu != null) setColiform(Number(l.coliform_cfu));
+    if (l.hardness_ppm != null) setHardness(cleanNum(l.hardness_ppm, 2));
+    if (l.iron_ppm != null) setIronPpm(cleanNum(l.iron_ppm, 3));
+    if (l.manganese_ppm != null) setManganesePpm(cleanNum(l.manganese_ppm, 3));
+    if (l.coliform_cfu != null) setColiform(cleanNum(l.coliform_cfu, 1));
     if (l.lab_image_path) setLabFilePath(String(l.lab_image_path));
+
+    const detectedExtras: Array<{
+      key: string;
+      label: string;
+      value: string;
+      unit: string;
+      limit: string;
+      status?: string | null;
+      autoDetected?: boolean;
+    }> = [];
+
+    // Append known non-grid keys (e.g. calcium_ppm, sulfate_ppm, color_tcu) if detected
+    for (const [k, meta] of Object.entries(KNOWN_EXTRA_LAB_META)) {
+      if (l[k] != null && String(l[k]).trim() !== "") {
+        detectedExtras.push({
+          key: k,
+          label: meta.label,
+          value: String(l[k]),
+          unit: meta.unit,
+          limit: "",
+          autoDetected: true,
+        });
+      }
+    }
+
+    // Append dynamic extra_parameters returned by extractor
+    if (Array.isArray(l.extra_parameters)) {
+      for (const raw of l.extra_parameters) {
+        if (!raw || typeof raw !== "object") continue;
+        const item = raw as Record<string, unknown>;
+        const label = String(item.label || item.name || item.key || "").trim();
+        const val = item.value;
+        if (!label || val == null || String(val).trim() === "") continue;
+        const key = String(item.key || label.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+        detectedExtras.push({
+          key,
+          label,
+          value: String(val),
+          unit: String(item.unit || "-"),
+          limit: item.limit != null ? String(item.limit) : "",
+          status: item.status != null ? String(item.status) : null,
+          autoDetected: true,
+        });
+      }
+    }
+
+    // Also catch any unexpected scalar keys from lab JSON not in STANDARD_FORM_LAB_KEYS
+    for (const [k, v] of Object.entries(l)) {
+      if (STANDARD_FORM_LAB_KEYS.has(k) || k in KNOWN_EXTRA_LAB_META) continue;
+      if (v == null || typeof v === "object" || String(v).trim() === "") continue;
+      detectedExtras.push({
+        key: k,
+        label: k.replace(/_/g, " ").toUpperCase(),
+        value: String(v),
+        unit: "-",
+        limit: "",
+        autoDetected: true,
+      });
+    }
+
+    if (detectedExtras.length > 0) {
+      setExtraLabParams((prev) => {
+        const mergedMap = new Map(prev.map((p) => [p.key, p]));
+        for (const item of detectedExtras) {
+          mergedMap.set(item.key, item);
+        }
+        return Array.from(mergedMap.values());
+      });
+    }
+
     triggerSectionFlash("lab");
-    showToast(`Data Uji Lab diterapkan dari ${labelName}`);
+    showToast(
+      detectedExtras.length > 0
+        ? `Data Uji Lab diterapkan dari ${labelName} (+${detectedExtras.length} parameter tambahan)`
+        : `Data Uji Lab diterapkan dari ${labelName}`
+    );
+  };
+
+  const buildExtraLabPayload = () => {
+    const knownOverrides: Record<string, number> = {};
+    const extraList: Array<{
+      key: string;
+      label: string;
+      value: number | string;
+      unit: string;
+      limit: string | null;
+      status: string | null;
+    }> = [];
+    for (const item of extraLabParams) {
+      const label = item.label.trim();
+      const rawVal = item.value.trim();
+      if (!label || !rawVal) continue;
+      const num = Number(rawVal.replace(",", "."));
+      const val: number | string = !Number.isNaN(num) && /^-?[\d.,]+$/.test(rawVal) ? num : rawVal;
+      if (item.key in KNOWN_EXTRA_LAB_META && typeof val === "number") {
+        knownOverrides[item.key] = val;
+      } else {
+        extraList.push({
+          key: item.key || label.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+          label,
+          value: val,
+          unit: item.unit.trim() || "-",
+          limit: item.limit.trim() || null,
+          status: item.status ?? null,
+        });
+      }
+    }
+    return { knownOverrides, extraList };
   };
 
   const mergeAndApplyLabItems = (items: UploadedFileItem[]) => {
@@ -239,15 +396,20 @@ export default function NewProjectPage() {
     }
     const merged: Record<string, unknown> = {};
     const paths: string[] = [];
+    const mergedExtras: unknown[] = [];
     for (const item of valid) {
       const src = item.parsed || {};
       if (item.filePath) paths.push(item.filePath);
+      if (Array.isArray(src.extra_parameters)) {
+        mergedExtras.push(...src.extra_parameters);
+      }
       for (const [k, v] of Object.entries(src)) {
-        if (v !== null && v !== undefined && k !== "source_quotes") {
+        if (v !== null && v !== undefined && k !== "source_quotes" && k !== "extra_parameters") {
           merged[k] = v;
         }
       }
     }
+    if (mergedExtras.length > 0) merged.extra_parameters = mergedExtras;
     if (paths.length > 0) merged.lab_image_path = paths[0];
     setLabFilePaths(paths);
     setLabFilePath(paths[0] || null);
@@ -259,8 +421,10 @@ export default function NewProjectPage() {
   };
 
   const refreshRules = async () => {
+    if (!getAuthToken()) return;
     setRuleLoading(true);
     try {
+      const { knownOverrides, extraList } = buildExtraLabPayload();
       const res = await api.evaluateRules({
         lab_params: {
           tds_ppm: rawTds,
@@ -277,6 +441,8 @@ export default function NewProjectPage() {
           iron_ppm: ironPpm,
           manganese_ppm: manganesePpm,
           coliform_cfu: coliform,
+          ...knownOverrides,
+          ...(extraList.length > 0 ? { extra_parameters: extraList } : {}),
         },
         projection_params: {
           feed_tds_ppm: rawTds,
@@ -467,11 +633,17 @@ export default function NewProjectPage() {
     }
   };
 
-  const handlePresetChange = (val: string) => {
-    setPresetKey(val);
-    if (val === "finns") applySampleWave("finns");
-    else if (val === "parewa") applySampleWave("parewa");
-    else if (val === "lab") applySampleLab();
+  const handleLoadSampleData = async () => {
+    await applySampleWave("finns");
+    await applySampleLab();
+    setClientName((prev) =>
+      !prev.trim() || prev.trim() === "RESORT BALI BARU"
+        ? "FINNS BEACH CLUB VIP AREA"
+        : prev
+    );
+    setChloridePpm((prev) => (prev === "" ? 120 : prev));
+    setSilicaPpm((prev) => (prev === "" ? 18 : prev));
+    setSdiVal((prev) => (prev === "" ? 2.5 : prev));
   };
 
   const mapBatchResponse = (
@@ -757,7 +929,7 @@ export default function NewProjectPage() {
       if (res.applied_points && res.applied_points.length > 0) {
         showToast(`${res.applied_points.length} parameter diterapkan dari catatan`);
       } else {
-        showToast("Catatan tersimpan untuk diproses saat penyusunan penawaran");
+        setBriefErr("Tidak ada parameter teknis yang terdeteksi dari catatan tersebut.");
       }
     } catch (e: unknown) {
       setBriefErr(
@@ -785,10 +957,15 @@ export default function NewProjectPage() {
       else if (nextErrors.clientName) clientNameRef.current?.focus();
       return;
     }
+    if (feedFlow <= 0 || productFlow <= 0 || recoveryPct <= 0 || recoveryPct > 100) {
+      setError("Feed Flow & Product Flow harus > 0, dan Recovery harus antara 1% hingga 100%.");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
     try {
+      const { knownOverrides, extraList } = buildExtraLabPayload();
       const created = await api.createProject({
         proposal_no: proposalNo.trim(),
         client_name: clientName.trim(),
@@ -813,6 +990,8 @@ export default function NewProjectPage() {
           iron_ppm: ironPpm,
           manganese_ppm: manganesePpm,
           coliform_cfu: coliform,
+          ...knownOverrides,
+          ...(extraList.length > 0 ? { extra_parameters: extraList } : {}),
           lab_image_path: labFilePath,
           lab_image_paths: labFilePaths,
         },
@@ -972,14 +1151,18 @@ export default function NewProjectPage() {
   const activeModsCount = moduleEntries.filter(([, v]) => v).length;
   const inactiveModsCount = totalMods - activeModsCount;
 
-  const frpMediaSummary = useMemo(() => {
+  const frpMediaItems = useMemo(() => {
     const list = rulePreview?.recommended_filter_media || [];
-    if (list.length === 0) return "Tidak ada";
-    return list
-      .slice(0, 2)
-      .map((m) => `${m.estimated_qty} ${m.stage_name.split(" ")[0]}`)
-      .join(" · ");
+    return list.slice(0, 2).map((m) => ({
+      label: m.stage_name.split(" ")[0],
+      qty: Number(m.estimated_qty || 0),
+    })).filter((m) => m.qty > 0);
   }, [rulePreview]);
+
+  const frpMediaSummary = useMemo(() => {
+    if (frpMediaItems.length === 0) return "Tidak ada";
+    return frpMediaItems.map((m) => `${m.qty} ${m.label}`).join(" · ");
+  }, [frpMediaItems]);
 
   const extraWarnings = useMemo(() => {
     return (
@@ -1015,28 +1198,22 @@ export default function NewProjectPage() {
                 aria-hidden="true"
               />
             )}
-            <label htmlFor="preset-select" className="sr-only">
-              Muat contoh proyek
-            </label>
-            <div className="relative">
-              <select
-                id="preset-select"
-                name="samplePreset"
-                value={presetKey}
-                disabled={extracting}
-                onChange={(e) => handlePresetChange(e.target.value)}
-                className="tiwa-preset-select min-h-[44px] h-[44px] w-[152px] sm:w-[204px] appearance-none pl-3 pr-8 rounded-[8px] border border-[#768396] hover:border-[#475569] bg-white text-[13px] font-medium text-[#0F172A]"
-              >
-                <option value="finns">Finns 96 CMD</option>
-                <option value="parewa">Parewa 6 CMD</option>
-                <option value="lab">Uji Lab Lengkap</option>
-              </select>
-              <ChevronDown
-                className="tiwa-preset-fallback-icon w-4 h-4 text-[#475569] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            <RaisedButton
+              type="button"
+              variant="surface"
+              size="sm"
+              disabled={extracting}
+              onClick={handleLoadSampleData}
+              data-testid="sample-data-btn"
+              className="gap-1.5"
+            >
+              <Database
+                className="w-3.5 h-3.5 text-[#3B3E95]"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-            </div>
+              <span>{extracting ? "Memuat Sample..." : "Sample Data"}</span>
+            </RaisedButton>
           </div>
         }
       />
@@ -1064,9 +1241,10 @@ export default function NewProjectPage() {
                 inputId="wave-upload-input"
                 name="projectionFile"
                 accept=".pdf,.xlsx,.xlsm"
+                kind="wave"
                 title="Summary WAVE"
                 description="Debit, recovery, tekanan, dan membran"
-                hint=".pdf, .xlsx, .xlsm"
+                hint="PDF, XLSX, XLSM"
                 items={waveFiles}
                 activeItemId={activeWaveFileId}
                 allowSelectActive
@@ -1082,9 +1260,10 @@ export default function NewProjectPage() {
                 inputId="lab-upload-input"
                 name="labFile"
                 accept=".pdf,.png,.jpg,.jpeg"
+                kind="lab"
                 title="Hasil Uji Lab Air"
                 description="TDS, turbidity, klorin, pH, besi, dan mangan"
-                hint=".pdf, .png, .jpg"
+                hint="PDF, PNG, JPG"
                 items={labFiles}
                 onFilesSelected={(files) => handleFilesExtract([], files)}
                 onRemoveItem={handleRemoveLabFile}
@@ -1101,65 +1280,64 @@ export default function NewProjectPage() {
           {/* 1B. CATATAN KLIEN & KONDISI LAPANGAN (OPSIONAL) */}
           <section
             aria-labelledby="project-notes-label"
-            className="pt-7 border-t border-[#E2E8F0] space-y-3"
+            className="pt-7 border-t border-[#E2E8F0]"
           >
-            <div>
-              <label
-                id="project-notes-label"
-                htmlFor="project-notes-input"
-                className="block text-[15px] font-semibold text-[#0F172A]"
-              >
-                Catatan Kebutuhan &amp; Kondisi Lapangan
-              </label>
-              <p className="mt-1 text-[13px] text-[#475569] max-w-[65ch]">
-                Opsional. Jelaskan permintaan klien, sumber air, keterbatasan
-                listrik, atau kondisi lokasi untuk diproses oleh AI ke parameter
-                teknis dan narasi proposal.
+            <div className="rounded-[16px] border border-[#D8E1EC] bg-gradient-to-b from-white to-[#F6F8FB] px-[22px] pt-5 pb-[22px] shadow-[inset_0_1px_0_#ffffff,0_1px_1px_rgba(15,23,42,0.05),0_10px_24px_-10px_rgba(15,23,42,0.14)]">
+              <div className="flex items-baseline justify-between gap-3">
+                <label
+                  id="project-notes-label"
+                  htmlFor="project-notes-input"
+                  className="text-[16px] font-bold tracking-[-0.01em] text-[#0F172A]"
+                >
+                  Catatan lapangan
+                </label>
+                <span className="text-[13px] text-[#64748B]">Opsional</span>
+              </div>
+              <p className="mt-1 mb-3.5 text-[13.5px] text-[#64748B] leading-[1.4]">
+                AI akan membaca catatan untuk melengkapi parameter dan narasi proposal.
               </p>
-            </div>
 
-            <Textarea
-              id="project-notes-input"
-              name="projectNotes"
-              rows={4}
-              value={projectNotes}
-              onChange={(e) => {
-                setProjectNotes(e.target.value);
-                if (briefErr) setBriefErr(null);
-              }}
-              placeholder="Contoh: Klien resort di area pesisir membutuhkan BWRO 50 m³/hari, daya terbatas 1 phase 220V, air sumur bor agak keruh, sertakan UV sterilizer dan tangki distribusi."
-              className="min-h-[112px] resize-y"
-            />
+              <Textarea
+                id="project-notes-input"
+                name="projectNotes"
+                rows={4}
+                value={projectNotes}
+                onChange={(e) => {
+                  setProjectNotes(e.target.value);
+                  if (briefErr) setBriefErr(null);
+                }}
+                placeholder="Contoh: resort pesisir, BWRO 50 m³/hari, listrik 1 phase 220V, air sumur bor agak keruh, perlu UV dan tangki distribusi."
+                className="min-h-[120px] resize-y rounded-[12px] border-[#D8E1EC] bg-[#F3F6FA] px-3.5 py-3 text-[14px] leading-[1.5] text-[#0F172A] placeholder:text-[#94A3B8] shadow-[inset_0_2px_4px_rgba(15,23,42,0.08),0_1px_0_#ffffff] focus-visible:ring-[#4F6BED] focus-visible:bg-white"
+              />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <RaisedButton
-                type="button"
-                variant="surface"
-                onClick={handleAnalyzeBrief}
-                disabled={parsingBrief || projectNotes.trim().length < 3}
-                className="min-h-[44px]"
-              >
-                {parsingBrief ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
-                ) : null}
-                <span>
-                  {parsingBrief
-                    ? "Menganalisis catatan..."
-                    : "Analisis & Isi Parameter"}
-                </span>
-              </RaisedButton>
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  {briefErr ? (
+                    <p role="alert" className="text-[13px] text-[#B91C1C]">
+                      {briefErr}
+                    </p>
+                  ) : briefApplied.length > 0 ? (
+                    <p className="text-[13px] text-[#15803D]">
+                      Diterapkan: {briefApplied.join(" · ")}
+                    </p>
+                  ) : null}
+                </div>
 
-              {briefErr && (
-                <p role="alert" className="text-[13px] text-[#B91C1C]">
-                  {briefErr}
-                </p>
-              )}
-
-              {!briefErr && briefApplied.length > 0 && (
-                <p className="text-[13px] text-[#15803D]">
-                  Diterapkan: {briefApplied.join(" · ")}
-                </p>
-              )}
+                <RaisedButton
+                  type="button"
+                  variant="surface"
+                  onClick={handleAnalyzeBrief}
+                  disabled={parsingBrief || projectNotes.trim().length < 3}
+                  className="ml-auto min-h-[42px] rounded-[12px] px-[18px] text-[13.5px]"
+                >
+                  {parsingBrief ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#3B3E95]" aria-hidden="true" />
+                  ) : null}
+                  <span>
+                    {parsingBrief ? "Menganalisis..." : "Isi parameter"}
+                  </span>
+                </RaisedButton>
+              </div>
             </div>
           </section>
 
@@ -1373,19 +1551,31 @@ export default function NewProjectPage() {
             }`}
           >
             <fieldset className="space-y-5 min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <legend className="text-[15px] font-semibold text-[#0F172A]">
                   Kualitas Air Baku &amp; Kondisi Lapangan
                 </legend>
-                <span
-                  className={`text-[13px] font-medium ${
-                    missingParams.length > 0 ? "text-[#B45309]" : "text-[#15803D]"
-                  }`}
-                >
-                  {missingParams.length > 0
-                    ? `${missingParams.length} parameter kritis belum terisi`
-                    : "Parameter kritis lengkap"}
-                </span>
+                {missingParams.length > 0 ? (
+                  <Badge
+                    role="status"
+                    aria-live="polite"
+                    variant="secondary"
+                    className="gap-1.5 rounded-full border border-[#F59E0B]/60 bg-gradient-to-b from-[#FEF3C7] to-[#FDE68A]/75 px-3 py-1 text-[12.5px] font-semibold text-[#92400E] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_1px_2px_rgba(180,83,9,0.12)]"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
+                    <span>{missingParams.length} parameter kritis belum terisi</span>
+                  </Badge>
+                ) : (
+                  <Badge
+                    role="status"
+                    aria-live="polite"
+                    variant="secondary"
+                    className="gap-1.5 rounded-full border border-[#86EFAC] bg-gradient-to-b from-[#F0FDF4] to-[#DCFCE7] px-3 py-1 text-[12.5px] font-semibold text-[#15803D] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" aria-hidden="true" />
+                    <span>Parameter kritis lengkap</span>
+                  </Badge>
+                )}
               </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1400,6 +1590,7 @@ export default function NewProjectPage() {
                   id="turb-ntu"
                   name="turbidity"
                   type="number"
+                  min={0}
                   step="0.1"
                   value={turbidity}
                   onChange={(e) => setTurbidity(Number(e.target.value || 0))}
@@ -1418,6 +1609,7 @@ export default function NewProjectPage() {
                   id="chl-ppm"
                   name="chlorine"
                   type="number"
+                  min={0}
                   step="0.01"
                   value={chlorine}
                   onChange={(e) => setChlorine(Number(e.target.value || 0))}
@@ -1436,6 +1628,7 @@ export default function NewProjectPage() {
                   id="hard-ppm"
                   name="hardness"
                   type="number"
+                  min={0}
                   value={hardness}
                   onChange={(e) => setHardness(Number(e.target.value || 0))}
                   className="tiwa-input text-[14px]"
@@ -1445,14 +1638,18 @@ export default function NewProjectPage() {
               <div>
                 <label
                   htmlFor="cl-ion"
-                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                  className="block text-[13px] font-semibold text-[#0F172A] mb-1.5"
                 >
                   Chloride Cl- (ppm)
+                  <span className="text-[#DC2626] font-bold ml-0.5" aria-hidden="true">*</span>
                 </label>
                 <input
                   id="cl-ion"
                   name="chloridePpm"
                   type="number"
+                  min={0}
+                  required
+                  aria-required="true"
                   value={chloridePpm}
                   onChange={(e) =>
                     setChloridePpm(
@@ -1460,7 +1657,9 @@ export default function NewProjectPage() {
                     )
                   }
                   className={`tiwa-input text-[14px] ${
-                    chloridePpm === "" ? "is-missing" : ""
+                    chloridePpm === ""
+                      ? "is-missing !border-[#F59E0B] !bg-[#FFFBEB]/70"
+                      : ""
                   }`}
                 />
               </div>
@@ -1468,15 +1667,19 @@ export default function NewProjectPage() {
               <div>
                 <label
                   htmlFor="silica-ion"
-                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                  className="block text-[13px] font-semibold text-[#0F172A] mb-1.5"
                 >
                   Silica SiO2 (ppm)
+                  <span className="text-[#DC2626] font-bold ml-0.5" aria-hidden="true">*</span>
                 </label>
                 <input
                   id="silica-ion"
                   name="silicaPpm"
                   type="number"
+                  min={0}
                   step="0.1"
+                  required
+                  aria-required="true"
                   value={silicaPpm}
                   onChange={(e) =>
                     setSilicaPpm(
@@ -1484,7 +1687,9 @@ export default function NewProjectPage() {
                     )
                   }
                   className={`tiwa-input text-[14px] ${
-                    silicaPpm === "" ? "is-missing" : ""
+                    silicaPpm === ""
+                      ? "is-missing !border-[#F59E0B] !bg-[#FFFBEB]/70"
+                      : ""
                   }`}
                 />
               </div>
@@ -1492,15 +1697,19 @@ export default function NewProjectPage() {
               <div>
                 <label
                   htmlFor="sdi-val"
-                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                  className="block text-[13px] font-semibold text-[#0F172A] mb-1.5"
                 >
                   SDI (15 min)
+                  <span className="text-[#DC2626] font-bold ml-0.5" aria-hidden="true">*</span>
                 </label>
                 <input
                   id="sdi-val"
                   name="sdiVal"
                   type="number"
+                  min={0}
                   step="0.1"
+                  required
+                  aria-required="true"
                   value={sdiVal}
                   onChange={(e) =>
                     setSdiVal(
@@ -1508,123 +1717,250 @@ export default function NewProjectPage() {
                     )
                   }
                   className={`tiwa-input text-[14px] ${
-                    sdiVal === "" ? "is-missing" : ""
+                    sdiVal === ""
+                      ? "is-missing !border-[#F59E0B] !bg-[#FFFBEB]/70"
+                      : ""
                   }`}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ph-val"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  pH
+                </label>
+                <input
+                  id="ph-val"
+                  name="ph"
+                  type="number"
+                  min={0}
+                  max={14}
+                  step="0.1"
+                  value={ph}
+                  onChange={(e) => setPh(Number(e.target.value || 0))}
+                  className="tiwa-input text-[14px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="iron-ppm"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  Besi / Fe (ppm)
+                </label>
+                <input
+                  id="iron-ppm"
+                  name="ironPpm"
+                  type="number"
+                  step="0.01"
+                  value={ironPpm}
+                  onChange={(e) => setIronPpm(Number(e.target.value || 0))}
+                  className="tiwa-input text-[14px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="mn-ppm"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  Mangan / Mn (ppm)
+                </label>
+                <input
+                  id="mn-ppm"
+                  name="manganesePpm"
+                  type="number"
+                  step="0.01"
+                  value={manganesePpm}
+                  onChange={(e) =>
+                    setManganesePpm(Number(e.target.value || 0))
+                  }
+                  className="tiwa-input text-[14px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="coli-cfu"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  Coliform (CFU/100ml)
+                </label>
+                <input
+                  id="coli-cfu"
+                  name="coliform"
+                  type="number"
+                  value={coliform}
+                  onChange={(e) => setColiform(Number(e.target.value || 0))}
+                  className="tiwa-input text-[14px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="temp-c"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  Temperatur (°C)
+                </label>
+                <input
+                  id="temp-c"
+                  name="temperatureC"
+                  type="number"
+                  value={temperatureC}
+                  onChange={(e) =>
+                    setTemperatureC(Number(e.target.value || 25))
+                  }
+                  className="tiwa-input text-[14px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="h2s-ppm"
+                  className="block text-[13px] font-medium text-[#475569] mb-1.5"
+                >
+                  H2S (ppm)
+                </label>
+                <input
+                  id="h2s-ppm"
+                  name="h2sPpm"
+                  type="number"
+                  step="0.01"
+                  value={h2sPpm}
+                  onChange={(e) => setH2sPpm(Number(e.target.value || 0))}
+                  className="tiwa-input text-[14px]"
                 />
               </div>
             </div>
 
-            <details className="pt-2">
-              <summary className="inline-flex items-center min-h-[44px] text-[13px] font-medium text-[#3B3E95] hover:underline select-none cursor-pointer">
-                Parameter lab tambahan (pH, Fe, Mn, Coliform, Suhu, H2S)
-              </summary>
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label
-                    htmlFor="ph-val"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    pH
-                  </label>
-                  <input
-                    id="ph-val"
-                    name="ph"
-                    type="number"
-                    step="0.1"
-                    value={ph}
-                    onChange={(e) => setPh(Number(e.target.value || 0))}
-                    className="tiwa-input text-[14px]"
-                  />
+                  <p className="text-[13px] font-semibold text-[#1E293B]">
+                    Parameter Lab Tambahan (Dinamis)
+                  </p>
+                  <p className="text-[12px] text-[#64748B]">
+                    Otomatis ditambahkan jika hasil uji lab memuat parameter di luar form standar (mis. Arsen, Nitrat, Sulfat, DHL).
+                  </p>
                 </div>
-                <div>
-                  <label
-                    htmlFor="iron-ppm"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    Besi / Fe (ppm)
-                  </label>
-                  <input
-                    id="iron-ppm"
-                    name="ironPpm"
-                    type="number"
-                    step="0.01"
-                    value={ironPpm}
-                    onChange={(e) => setIronPpm(Number(e.target.value || 0))}
-                    className="tiwa-input text-[14px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="mn-ppm"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    Mangan / Mn (ppm)
-                  </label>
-                  <input
-                    id="mn-ppm"
-                    name="manganesePpm"
-                    type="number"
-                    step="0.01"
-                    value={manganesePpm}
-                    onChange={(e) =>
-                      setManganesePpm(Number(e.target.value || 0))
-                    }
-                    className="tiwa-input text-[14px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="coli-cfu"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    Coliform (CFU/100ml)
-                  </label>
-                  <input
-                    id="coli-cfu"
-                    name="coliform"
-                    type="number"
-                    value={coliform}
-                    onChange={(e) => setColiform(Number(e.target.value || 0))}
-                    className="tiwa-input text-[14px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="temp-c"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    Temperatur (°C)
-                  </label>
-                  <input
-                    id="temp-c"
-                    name="temperatureC"
-                    type="number"
-                    value={temperatureC}
-                    onChange={(e) =>
-                      setTemperatureC(Number(e.target.value || 25))
-                    }
-                    className="tiwa-input text-[14px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="h2s-ppm"
-                    className="block text-[13px] font-medium text-[#475569] mb-1.5"
-                  >
-                    H2S (ppm)
-                  </label>
-                  <input
-                    id="h2s-ppm"
-                    name="h2sPpm"
-                    type="number"
-                    step="0.01"
-                    value={h2sPpm}
-                    onChange={(e) => setH2sPpm(Number(e.target.value || 0))}
-                    className="tiwa-input text-[14px]"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExtraLabParams((prev) => [
+                      ...prev,
+                      {
+                        key: `custom_${Date.now()}_${prev.length + 1}`,
+                        label: "",
+                        value: "",
+                        unit: "mg/L",
+                        limit: "",
+                        autoDetected: false,
+                      },
+                    ])
+                  }
+                  className="px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]"
+                >
+                  + Tambah Parameter
+                </button>
               </div>
-            </details>
+
+              {extraLabParams.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {extraLabParams.map((item, idx) => (
+                    <div
+                      key={item.key}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-white p-2.5 rounded-md border border-[#E2E8F0]"
+                    >
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                          Nama Parameter {item.autoDetected ? "(Terdeteksi Lab)" : ""}
+                        </label>
+                        <input
+                          type="text"
+                          value={item.label}
+                          placeholder="mis. Arsenic (As)"
+                          onChange={(e) =>
+                            setExtraLabParams((prev) =>
+                              prev.map((p, i) =>
+                                i === idx ? { ...p, label: e.target.value } : p
+                              )
+                            )
+                          }
+                          className="tiwa-input text-[13px]"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                          Hasil Uji
+                        </label>
+                        <input
+                          type="text"
+                          value={item.value}
+                          placeholder="0.05"
+                          onChange={(e) =>
+                            setExtraLabParams((prev) =>
+                              prev.map((p, i) =>
+                                i === idx ? { ...p, value: e.target.value } : p
+                              )
+                            )
+                          }
+                          className="tiwa-input text-[13px]"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                          Satuan
+                        </label>
+                        <input
+                          type="text"
+                          value={item.unit}
+                          placeholder="mg/L"
+                          onChange={(e) =>
+                            setExtraLabParams((prev) =>
+                              prev.map((p, i) =>
+                                i === idx ? { ...p, unit: e.target.value } : p
+                              )
+                            )
+                          }
+                          className="tiwa-input text-[13px]"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                          Baku Mutu
+                        </label>
+                        <input
+                          type="text"
+                          value={item.limit}
+                          placeholder="0.01"
+                          onChange={(e) =>
+                            setExtraLabParams((prev) =>
+                              prev.map((p, i) =>
+                                i === idx ? { ...p, limit: e.target.value } : p
+                              )
+                            )
+                          }
+                          className="tiwa-input text-[13px]"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExtraLabParams((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="px-2.5 py-2 text-[12px] text-[#DC2626] hover:bg-[#FEF2F2] rounded-md"
+                          title="Hapus parameter"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <SegmentedRadioGroup
@@ -1646,7 +1982,9 @@ export default function NewProjectPage() {
                 legend="Sumber listrik"
                 value={powerSupply}
                 onChange={setPowerSupply}
+                columnsClass="grid-cols-1 sm:grid-cols-3"
                 options={[
+                  { value: "3ph_380v_1ph_220v", label: "3-Phase + 1-Phase" },
                   { value: "3ph_380v", label: "3-Phase 380V" },
                   { value: "1ph_220v", label: "1-Phase 220V" },
                 ]}
@@ -1703,6 +2041,7 @@ export default function NewProjectPage() {
                   id="feed-flow"
                   name="feedFlow"
                   type="number"
+                  min={0.01}
                   step="0.1"
                   value={feedFlow}
                   onChange={(e) => setFeedFlow(Number(e.target.value || 0))}
@@ -1720,6 +2059,7 @@ export default function NewProjectPage() {
                   id="prod-flow"
                   name="productFlow"
                   type="number"
+                  min={0.01}
                   step="0.1"
                   value={productFlow}
                   onChange={(e) => setProductFlow(Number(e.target.value || 0))}
@@ -1737,6 +2077,8 @@ export default function NewProjectPage() {
                   id="rec-pct"
                   name="recoveryPct"
                   type="number"
+                  min={1}
+                  max={100}
                   step="0.1"
                   value={recoveryPct}
                   onChange={(e) => setRecoveryPct(Number(e.target.value || 0))}
@@ -1754,6 +2096,7 @@ export default function NewProjectPage() {
                   id="feed-press"
                   name="feedPressureBar"
                   type="number"
+                  min={0}
                   step="0.1"
                   value={feedPressureBar}
                   onChange={(e) =>
@@ -1890,39 +2233,42 @@ export default function NewProjectPage() {
                 id="panel-rules"
                 role="tabpanel"
                 aria-labelledby="tab-rules"
-                className="w-full overflow-x-auto"
+                className="w-full overflow-x-auto rounded-[14px] border border-[#D8E1EC] bg-gradient-to-b from-white to-[#FAFBFD] shadow-[inset_0_1px_0_#ffffff,0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-10px_rgba(15,23,42,0.14)]"
               >
                 <table className="w-full border-collapse text-left text-[14px]">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[13px] font-semibold text-[#475569]">
-                      <th scope="col" className="pb-2.5 pr-4">
+                    <tr className="border-b border-[#E2E8F0] bg-gradient-to-b from-[#F8FAFC] to-[#F1F5F9] shadow-[0_1px_0_#ffffff] text-[12.5px] font-semibold text-[#475569]">
+                      <th scope="col" className="py-2.5 pl-4 pr-4">
                         Parameter
                       </th>
-                      <th scope="col" className="pb-2.5 pr-4">
+                      <th scope="col" className="py-2.5 pr-4">
                         Kondisi terukur
                       </th>
-                      <th scope="col" className="pb-2.5">
+                      <th scope="col" className="py-2.5 pr-4">
                         Tindakan sistem
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody>
                     {structuredRules.map((r, idx) => (
-                      <tr key={idx}>
-                        <td className="py-3 pr-4 font-medium text-[#0F172A] align-top">
+                      <tr
+                        key={idx}
+                        className="border-b border-[#E2E8F0] shadow-[0_1px_0_#ffffff] last:border-b-0 last:shadow-none"
+                      >
+                        <td className="py-3 pl-4 pr-4 font-semibold text-[#0F172A] align-top">
                           {r.param}
                         </td>
                         <td className="py-3 pr-4 align-top">
-                          <span className="mono-num text-[13px] text-[#0F172A]">
+                          <span className="tabular-nums font-medium text-[13px] text-[#0F172A]">
                             {r.value}
                           </span>
                           {r.note && (
-                            <span className="block text-[13px] text-[#475569] mt-0.5">
+                            <span className="block text-[12.5px] text-[#64748B] mt-0.5">
                               {r.note}
                             </span>
                           )}
                         </td>
-                        <td className="py-3 text-[13.5px] text-[#475569] align-top">
+                        <td className="py-3 pr-4 text-[13.5px] text-[#475569] align-top">
                           {r.action}
                         </td>
                       </tr>
@@ -1944,31 +2290,31 @@ export default function NewProjectPage() {
                   rulePreview.recommended_filter_media.map((fm) => (
                     <article
                       key={fm.module_key}
-                      className="bg-[#F8FAFC] rounded-[10px] px-4 py-3.5 flex flex-col gap-3"
+                      className="rounded-[14px] border border-[#D8E1EC] bg-gradient-to-b from-white to-[#F6F8FB] px-[18px] py-4 flex flex-col gap-3 shadow-[inset_0_1px_0_#ffffff,0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-10px_rgba(15,23,42,0.16)]"
                     >
-                      <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-[#E2E8F0]">
+                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E2E8F0] shadow-[0_1px_0_#ffffff]">
                         <div>
-                          <h3 className="text-[14px] font-semibold text-[#0F172A]">
+                          <h3 className="text-[14px] font-bold tracking-[-0.01em] text-[#0F172A]">
                             {fm.stage_name}
                           </h3>
-                          <p className="text-[13px] text-[#475569] mt-0.5">
+                          <p className="text-[13px] text-[#64748B] mt-0.5">
                             {fm.media_name}
                           </p>
                         </div>
-                        <span className="text-[13px] font-semibold text-[#3B3E95] tabular-nums shrink-0">
+                        <span className="inline-flex items-center rounded-full border border-[#C7D2FE] bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] px-2.5 py-0.5 text-[12.5px] font-semibold text-[#3B3E95] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] tabular-nums shrink-0">
                           {fm.estimated_qty} {fm.unit}
                         </span>
                       </div>
-                      <dl className="grid grid-cols-[84px_1fr] gap-y-1.5 gap-x-2.5 text-[13px]">
-                        <dt className="text-[#475569]">Tabung</dt>
-                        <dd className="text-[#0F172A] mono-num">
+                      <dl className="grid grid-cols-[84px_1fr] gap-y-2 gap-x-2.5 text-[13px]">
+                        <dt className="text-[#64748B]">Tabung</dt>
+                        <dd className="text-[#0F172A] tabular-nums font-medium">
                           {fm.vessel_spec}
                         </dd>
-                        <dt className="text-[#475569]">Hidraulik</dt>
+                        <dt className="text-[#64748B]">Hidraulik</dt>
                         <dd>
                           {fm.module_key === "sand_filter" ? (
                             <span
-                              className={`mono-num font-medium ${
+                              className={`tabular-nums font-semibold ${
                                 isVelOver
                                   ? "text-[#B91C1C]"
                                   : "text-[#0F172A]"
@@ -1979,14 +2325,14 @@ export default function NewProjectPage() {
                               )
                             </span>
                           ) : (
-                            <span className="mono-num text-[#0F172A]">
+                            <span className="tabular-nums font-medium text-[#0F172A]">
                               EBCT {frpEbct.toFixed(1)} min
                             </span>
                           )}
                         </dd>
-                        <dt className="text-[#475569]">Valve</dt>
+                        <dt className="text-[#64748B]">Valve</dt>
                         <dd className="text-[#0F172A]">{fm.valve_type}</dd>
-                        <dt className="text-[#475569]">Dasar</dt>
+                        <dt className="text-[#64748B]">Dasar</dt>
                         <dd className="text-[#475569]">{fm.trigger_reason}</dd>
                       </dl>
                     </article>
@@ -2011,7 +2357,7 @@ export default function NewProjectPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div
-                    className="eval-tabs"
+                    className="inline-flex items-center gap-1 p-1 rounded-[11px] bg-[#E9EEF5] border border-[#D4DCE7] shadow-[inset_0_1.5px_3px_rgba(15,23,42,0.09),0_1px_0_rgba(255,255,255,0.85)]"
                     role="group"
                     aria-label="Filter status modul"
                   >
@@ -2019,10 +2365,10 @@ export default function NewProjectPage() {
                       type="button"
                       aria-pressed={moduleFilter === "all"}
                       onClick={() => setModuleFilter("all")}
-                      className={`eval-tab ${
+                      className={`min-h-[38px] px-3.5 rounded-[8px] border text-[13px] transition-all duration-150 ${
                         moduleFilter === "all"
-                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
-                          : ""
+                          ? "bg-gradient-to-b from-white to-[#F8FAFC] border-[#D8E1EC] text-[#3B3E95] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_#ffffff]"
+                          : "border-transparent text-[#475569] hover:text-[#0F172A]"
                       }`}
                     >
                       Semua ({totalMods})
@@ -2031,10 +2377,10 @@ export default function NewProjectPage() {
                       type="button"
                       aria-pressed={moduleFilter === "active"}
                       onClick={() => setModuleFilter("active")}
-                      className={`eval-tab ${
+                      className={`min-h-[38px] px-3.5 rounded-[8px] border text-[13px] transition-all duration-150 ${
                         moduleFilter === "active"
-                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
-                          : ""
+                          ? "bg-gradient-to-b from-white to-[#F8FAFC] border-[#D8E1EC] text-[#3B3E95] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_#ffffff]"
+                          : "border-transparent text-[#475569] hover:text-[#0F172A]"
                       }`}
                     >
                       Aktif ({activeModsCount})
@@ -2043,26 +2389,28 @@ export default function NewProjectPage() {
                       type="button"
                       aria-pressed={moduleFilter === "inactive"}
                       onClick={() => setModuleFilter("inactive")}
-                      className={`eval-tab ${
+                      className={`min-h-[38px] px-3.5 rounded-[8px] border text-[13px] transition-all duration-150 ${
                         moduleFilter === "inactive"
-                          ? "bg-white text-[#0F172A] font-semibold shadow-sm"
-                          : ""
+                          ? "bg-gradient-to-b from-white to-[#F8FAFC] border-[#D8E1EC] text-[#3B3E95] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_#ffffff]"
+                          : "border-transparent text-[#475569] hover:text-[#0F172A]"
                       }`}
                     >
                       Nonaktif ({inactiveModsCount})
                     </button>
                   </div>
-                  <button
+                  <RaisedButton
                     type="button"
+                    variant="surface"
+                    size="sm"
                     onClick={() => {
                       briefOverridesRef.current = {};
                       refreshRules();
                       showToast("Status modul dikembalikan ke hasil otomatis.");
                     }}
-                    className="min-h-[44px] px-3.5 rounded-[8px] border border-[#768396] bg-white text-[13px] font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                    className="min-h-[42px] rounded-[11px] px-3.5 text-[13px]"
                   >
                     Kembalikan default
-                  </button>
+                  </RaisedButton>
                 </div>
 
                 {activeModules ? (
@@ -2083,9 +2431,9 @@ export default function NewProjectPage() {
 
                       return (
                         <div key={stage.id} className="flex flex-col gap-2">
-                          <div className="flex items-center justify-between text-[13px] font-semibold text-[#0F172A] pb-1.5 border-b border-[#E2E8F0]">
+                          <div className="flex items-center justify-between text-[13px] font-semibold text-[#0F172A] pb-1.5 border-b border-[#E2E8F0] shadow-[0_1px_0_#ffffff]">
                             <span>{stage.name}</span>
-                            <span className="tabular-nums text-[#475569]">
+                            <span className="tabular-nums text-[#64748B]">
                               {activeCount}/{stageItems.length}
                             </span>
                           </div>
@@ -2117,15 +2465,23 @@ export default function NewProjectPage() {
                                           }`
                                         );
                                       }}
-                                      className={`w-full flex items-center justify-between gap-2 min-h-[44px] px-3 rounded-[8px] text-[13px] text-left transition-colors duration-150 ${
+                                      className={`w-full flex items-center justify-between gap-2 min-h-[44px] px-3 rounded-[10px] border text-[13px] text-left transition-all duration-150 active:translate-y-[0.5px] ${
                                         isAct
-                                          ? "bg-[#EEF2FF] text-[#3B3E95] font-semibold"
-                                          : "bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]"
+                                          ? "border-[#C7D2FE] bg-gradient-to-b from-[#F5F7FF] to-[#E8EDFF] text-[#3B3E95] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(59,62,149,0.12)]"
+                                          : "border-[#E2E8F0] bg-gradient-to-b from-[#FAFBFD] to-[#F1F5F9] text-[#475569] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#CBD5E1] hover:text-[#0F172A]"
                                       }`}
                                     >
                                       <span>{m.label}</span>
-                                      <span className="text-[13px]">
-                                        {isAct ? "Aktif" : "Nonaktif"}
+                                      <span className="inline-flex items-center gap-1.5 text-[12.5px] shrink-0">
+                                        <span
+                                          aria-hidden="true"
+                                          className={`size-2 rounded-full ${
+                                            isAct
+                                              ? "bg-[#3B3E95] shadow-[0_0_0_2px_rgba(79,107,237,0.2)]"
+                                              : "bg-[#CBD5E1]"
+                                          }`}
+                                        />
+                                        <span>{isAct ? "Aktif" : "Nonaktif"}</span>
                                       </span>
                                     </button>
                                   </li>
@@ -2164,6 +2520,7 @@ export default function NewProjectPage() {
           activeModsCount={activeModsCount}
           totalMods={totalMods}
           frpMediaSummary={frpMediaSummary}
+          frpMediaItems={frpMediaItems}
           readinessPct={readinessPct}
           missingParams={missingParams}
           extraWarnings={extraWarnings}

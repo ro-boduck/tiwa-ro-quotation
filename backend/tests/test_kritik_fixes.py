@@ -236,7 +236,8 @@ def test_engineering_rules_topology_hydraulics_and_no_synthetic_formula(client):
     assert m["coagulant_dosing"] is True
     assert m["sand_filter"] is True
     assert m["h2s_aeration"] is True
-    assert m["oxidant_dosing"] is True
+    assert m["oxidant_dosing"] is False
+    assert m["chlorine_dosing_pre"] is True
     assert m["manganese_filter"] is True
     assert m["carbon_filter"] is True
     assert m["sbs_dechlorination"] is True

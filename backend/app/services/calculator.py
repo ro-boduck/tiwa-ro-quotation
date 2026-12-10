@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.config import load_settings
-from app.constants import CATEGORY_BLOCKS, CATEGORY_ORDER_MAP
+from app.constants import CATEGORY_BLOCKS, CATEGORY_ORDER_MAP, resolve_operating_hours
 from app.models import Project, ProjectBomItem
 
 
@@ -54,7 +54,6 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     dist_labor_workshop = 0.0
     dist_labor_field = 0.0
 
-    ro_power_kw = 0.0
     dist_power_kw = 0.0
     unpriced_active_items: list[dict[str, Any]] = []
     stale_items_count = 0
@@ -114,9 +113,6 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
             else:
                 ro_material_hpp += line_total
 
-            if item.qty > 0 and item.power_kw > 0:
-                ro_power_kw += float(item.power_kw) * float(item.qty)
-
     ro_material_hpp = round(ro_material_hpp, 2)
     ro_labor_workshop = round(ro_labor_workshop, 2)
     ro_labor_field = round(ro_labor_field, 2)
@@ -129,8 +125,8 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     dist_labor_total = round(dist_labor_workshop + dist_labor_field, 2)
     dist_total_hpp = round(dist_material_hpp + dist_labor_total, 2)
 
-    m_mat = float(project.markup_material or 1.8)
-    m_lab = float(project.markup_labor or 2.0)
+    m_mat = float(project.markup_material) if project.markup_material is not None else 1.8
+    m_lab = float(project.markup_labor) if project.markup_labor is not None else 2.0
 
     if project.pricing_mode == "SDD_STANDARD":
         ro_unit_selling_price = round((ro_material_hpp * m_mat) + (ro_labor_total * m_lab), 2)
@@ -181,8 +177,7 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     )
 
     ro_total_kw = round(ro_main_pump_kw + ro_dosing_kw, 2)
-    proj_params = project.projection_params_json or {}
-    op_hours = max(float(proj_params.get("operating_hours_per_day") or 20.0), 1.0)
+    op_hours = resolve_operating_hours(project.projection_params_json, project.field_notes_json)
     permeate_m3h = max(float(project.capacity_m3_day or 0.0) / op_hours, 0.1)
     sec_kwh_m3 = round(ro_total_kw / permeate_m3h, 2)
 

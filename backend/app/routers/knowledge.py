@@ -125,6 +125,8 @@ async def knowledge_query(
         project_context=project_ctx,
         doc_id=payload.doc_id,
         top_k=payload.top_k,
+        reasoning_effort=payload.reasoning_effort,
+        enable_generative_ui=payload.enable_generative_ui,
     )
     return RagQueryResponse(
         query=result["query"],
@@ -133,6 +135,8 @@ async def knowledge_query(
         key_takeaways=result["key_takeaways"],
         sources=[RagSourceChunk(**s) for s in result["sources"]],
         total_indexed_chunks=result["total_indexed_chunks"],
+        ui_widgets=result.get("ui_widgets") or [],
+        reasoning_effort_used=result.get("reasoning_effort_used"),
     )
 
 

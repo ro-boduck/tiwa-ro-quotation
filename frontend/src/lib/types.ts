@@ -316,6 +316,61 @@ export interface RagDeleteResponse {
   doc_id: string;
 }
 
+export type RagThinkingLevel = "high" | "medium" | "low" | "none";
+
+export type RagUiWidget =
+  | {
+      type: "spec_cards";
+      title: string;
+      items: Array<{
+        label: string;
+        value: string;
+        unit?: string;
+        status?: "normal" | "warning" | "critical";
+        note?: string;
+      }>;
+    }
+  | {
+      type: "comparison_table";
+      title: string;
+      columns: string[];
+      rows: string[][];
+    }
+  | {
+      type: "checklist";
+      title: string;
+      steps: Array<{
+        title: string;
+        detail?: string;
+        badge?: string;
+      }>;
+    }
+  | {
+      type: "bar_chart";
+      title: string;
+      unit?: string;
+      items: Array<{
+        label: string;
+        value: number;
+        max?: number;
+        note?: string;
+      }>;
+    }
+  | {
+      type: "calculator";
+      title: string;
+      formula_type: "smbs_dosing" | "flux_lmh" | "recovery_pct" | "cip_tank";
+      formula_label?: string;
+      defaults?: Record<string, number>;
+      note?: string;
+    }
+  | {
+      type: "callout";
+      variant?: "info" | "warning" | "danger";
+      title: string;
+      body: string;
+    };
+
 export interface RagQueryResponse {
   query: string;
   mode: "LLM_RAG" | "EXTRACTIVE_RAG" | string;
@@ -323,6 +378,8 @@ export interface RagQueryResponse {
   key_takeaways: string[];
   sources: RagSourceChunk[];
   total_indexed_chunks: number;
+  ui_widgets?: RagUiWidget[];
+  reasoning_effort_used?: string | null;
 }
 
 export interface CatalogImportCandidate {
@@ -374,7 +431,7 @@ export interface ProjectBriefParseResponse {
   capacity_m3_day: number | null;
   raw_tds_ppm: number | null;
   source_water_type: "BOREHOLE" | "PDAM" | "SURFACE" | "SEAWATER" | null;
-  power_supply: "1ph_220v" | "3ph_380v" | null;
+  power_supply: "1ph_220v" | "3ph_380v" | "3ph_380v_1ph_220v" | null;
   is_coastal_corrosive: boolean | null;
   include_distribution_system: boolean | null;
   client_name: string | null;

@@ -5,19 +5,19 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
-  Download,
-  FileSpreadsheet,
-  FolderOpen,
-  Layers,
   Loader2,
-  Package,
   Plus,
   RefreshCw,
-  ShieldCheck,
-  Trash2,
-  TrendingUp,
   X,
 } from "lucide-react";
+import KubaiDownload from "kubai-icons-react/icons/download";
+import KubaiFileSpreadsheet from "kubai-icons-react/icons/file-spreadsheet";
+import KubaiFolderOpen from "kubai-icons-react/icons/folder-open";
+import KubaiLayers from "kubai-icons-react/icons/layers";
+import KubaiPackage from "kubai-icons-react/icons/package";
+import KubaiShieldCheck from "kubai-icons-react/icons/shield-check";
+import KubaiTrash from "kubai-icons-react/icons/trash";
+import KubaiTrendingUp from "kubai-icons-react/icons/trending-up";
 import { useWorkspaceShell, WorkspaceTopbar } from "@/components/AppShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -143,16 +143,16 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="max-w-[1320px] mx-auto px-5 md:px-8 pt-6 pb-12 space-y-5">
-        {/* KPI Strip (ObsidianUI Cards + Minimal Skeuomorphism) */}
+      <div className="max-w-[1360px] mx-auto px-4 md:px-6 pt-6 pb-12 space-y-5">
+        {/* KPI Strip (ObsidianUI Cards + Kubai Layered Animated Icons) */}
         {!loading && !error ? (
           <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="py-4 gap-1.5">
+            <Card data-kubai-trigger className="py-4 gap-1.5">
               <CardHeader className="px-5 pb-0">
                 <dt className="text-[12.5px] font-medium text-[#64748B]">Total Proyek Tersimpan</dt>
                 <CardAction>
-                  <span className="size-8 rounded-[9px] bg-[#EEF2FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#3B3E95]">
-                    <Layers className="w-4 h-4" aria-hidden="true" />
+                  <span className="size-12 rounded-[12px] bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] border border-[#C7D2FE] shadow-[0_1.5px_3px_rgba(59,62,149,0.1),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center">
+                    <KubaiLayers size={30} color="#3B3E95" trigger="parent" />
                   </span>
                 </CardAction>
               </CardHeader>
@@ -163,12 +163,12 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="py-4 gap-1.5">
+            <Card data-kubai-trigger className="py-4 gap-1.5">
               <CardHeader className="px-5 pb-0">
                 <dt className="text-[12.5px] font-medium text-[#64748B]">Proposal Disetujui</dt>
                 <CardAction>
-                  <span className="size-8 rounded-[9px] bg-[#DCFCE7] border border-[#86EFAC] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#15803D]">
-                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  <span className="size-12 rounded-[12px] bg-gradient-to-b from-[#F0FDF4] to-[#DCFCE7] border border-[#86EFAC] shadow-[0_1.5px_3px_rgba(21,128,61,0.1),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center">
+                    <KubaiShieldCheck size={30} color="#15803D" trigger="parent" />
                   </span>
                 </CardAction>
               </CardHeader>
@@ -179,12 +179,12 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="py-4 gap-1.5">
+            <Card data-kubai-trigger className="py-4 gap-1.5">
               <CardHeader className="px-5 pb-0">
                 <dt className="text-[12.5px] font-medium text-[#64748B]">Rata-rata Gross Margin</dt>
                 <CardAction>
-                  <span className="size-8 rounded-[9px] bg-[#EEF2FF] border border-[#C7D2FE] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#3B3E95]">
-                    <TrendingUp className="w-4 h-4" aria-hidden="true" />
+                  <span className="size-12 rounded-[12px] bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] border border-[#C7D2FE] shadow-[0_1.5px_3px_rgba(59,62,149,0.1),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center">
+                    <KubaiTrendingUp size={30} color="#3B3E95" trigger="parent" />
                   </span>
                 </CardAction>
               </CardHeader>
@@ -195,12 +195,12 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="py-4 gap-1.5">
+            <Card data-kubai-trigger className="py-4 gap-1.5">
               <CardHeader className="px-5 pb-0">
                 <dt className="text-[12.5px] font-medium text-[#64748B]">SKU Katalog Master</dt>
                 <CardAction>
-                  <span className="size-8 rounded-[9px] bg-[#F1F5F9] border border-[#CBD5E1] shadow-[inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center text-[#475569]">
-                    <Package className="w-4 h-4" aria-hidden="true" />
+                  <span className="size-12 rounded-[12px] bg-gradient-to-b from-[#F8FAFC] to-[#EDF2F7] border border-[#CBD5E1] shadow-[0_1.5px_3px_rgba(15,23,42,0.06),inset_0_1px_0_#FFFFFF] inline-flex items-center justify-center">
+                    <KubaiPackage size={30} color="#475569" trigger="parent" />
                   </span>
                 </CardAction>
               </CardHeader>
@@ -254,12 +254,12 @@ export default function DashboardPage() {
           </Alert>
         ) : null}
 
-        {/* Empty State (ObsidianUI Empty) */}
+        {/* Empty State (ObsidianUI Empty + Kubai FolderOpen) */}
         {!loading && !error && projects.length === 0 ? (
-          <Empty>
+          <Empty data-kubai-trigger>
             <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FolderOpen className="w-5 h-5" aria-hidden="true" />
+              <EmptyMedia variant="icon" className="size-12">
+                <KubaiFolderOpen size={26} color="#3B3E95" trigger="parent" />
               </EmptyMedia>
               <EmptyTitle>Belum ada proyek penawaran</EmptyTitle>
               <EmptyDescription>
@@ -290,12 +290,12 @@ export default function DashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-6">Klien &amp; Nomor Proposal</TableHead>
-                  <TableHead>Spesifikasi Unit</TableHead>
-                  <TableHead className="text-right">Total HPP</TableHead>
-                  <TableHead className="text-right">Grand Total (PPN 11%)</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="px-6 text-right">Tindakan</TableHead>
+                  <TableHead className="px-4 text-left">Klien &amp; Nomor Proposal</TableHead>
+                  <TableHead className="px-2.5 text-left">Spesifikasi Unit</TableHead>
+                  <TableHead className="px-2.5 text-left">Total HPP</TableHead>
+                  <TableHead className="px-2.5 text-left">Grand Total (PPN 11%)</TableHead>
+                  <TableHead className="px-2.5 text-left">Status</TableHead>
+                  <TableHead className="pl-2 pr-3 text-left">Tindakan</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -309,41 +309,47 @@ export default function DashboardPage() {
                         : "bg-gradient-to-b from-[#F5F7FF] to-[#EEF2FF] text-[#3B3E95] border-[#C7D2FE]";
                   return (
                     <TableRow key={p.id}>
-                      <TableCell className="py-3.5 px-6">
+                      <TableCell className="py-3.5 px-4 text-[13px]">
                         <Link
                           href={`/projects/${p.id}`}
                           className="font-semibold text-[#3B3E95] hover:underline block"
                         >
                           {p.client_name}
                         </Link>
-                        <div className="text-[12px] text-[#64748B] mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <div className="text-[11.5px] text-[#64748B] mt-0.5 flex flex-wrap items-center gap-1">
                           <span className="mono-num text-[#0F172A]">{p.proposal_no}</span>
                           <span>·</span>
                           <span>{p.project_date}</span>
                         </div>
                       </TableCell>
-                      <TableCell className="py-3.5 tabular-nums">
+                      <TableCell className="py-3.5 px-2.5 text-[13px] tabular-nums whitespace-nowrap">
                         <div className="font-medium text-[#0F172A]">
                           {p.system_type} {p.capacity_m3_day} m³/hari
                         </div>
-                        <div className="text-[12px] text-[#64748B]">
+                        <div className="text-[11.5px] text-[#64748B]">
                           {p.raw_tds_ppm.toLocaleString("id-ID")} ppm TDS
                         </div>
                       </TableCell>
-                      <TableCell className="py-3.5 text-right tabular-nums text-[#475569]">
+                      <TableCell className="py-3.5 px-2.5 text-[13px] text-left tabular-nums text-[#475569] whitespace-nowrap">
                         {formatRp(s.total_hpp_all)}
                       </TableCell>
-                      <TableCell className="py-3.5 text-right tabular-nums font-semibold text-[#0F172A]">
+                      <TableCell className="py-3.5 px-2.5 text-[13px] text-left tabular-nums font-semibold text-[#0F172A] whitespace-nowrap">
                         {formatRp(s.grand_total_incl_ppn)}
                       </TableCell>
-                      <TableCell className="py-3.5">
+                      <TableCell className="py-3.5 px-2.5 text-left">
                         <Badge variant="outline" className={badgeCls}>
                           {p.status}
                         </Badge>
                       </TableCell>
-                      <TableCell className="py-3.5 px-6 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <Button asChild variant="outline" size="icon" className="rounded-[9px]">
+                      <TableCell className="py-3.5 pl-2 pr-3 text-left whitespace-nowrap">
+                        <div className="inline-flex items-center justify-start gap-1">
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            data-kubai-trigger
+                            className="h-9 w-[68px] px-2 gap-1 rounded-[9px] text-[12px] font-medium text-[#15803D]"
+                          >
                             <a
                               href={exportUrl(p.id, "hpp.xlsx")}
                               target="_blank"
@@ -351,11 +357,18 @@ export default function DashboardPage() {
                               aria-label={`Unduh Excel HPP ${p.client_name}`}
                               title="Unduh Excel HPP"
                             >
-                              <FileSpreadsheet className="w-4 h-4 text-[#475569]" strokeWidth={1.75} aria-hidden="true" />
+                              <KubaiFileSpreadsheet size={20} color="#15803D" trigger="parent" />
+                              <span>HPP</span>
                             </a>
                           </Button>
                           {!s.pdf_export_locked ? (
-                            <Button asChild variant="outline" size="icon" className="rounded-[9px]">
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              data-kubai-trigger
+                              className="h-9 w-[64px] px-2 gap-1 rounded-[9px] text-[12px] font-medium text-[#3B3E95]"
+                            >
                               <a
                                 href={exportUrl(p.id, "proposal.pdf")}
                                 target="_blank"
@@ -363,30 +376,35 @@ export default function DashboardPage() {
                                 aria-label={`Unduh Proposal PDF ${p.client_name}`}
                                 title="Unduh Proposal PDF"
                               >
-                                <Download className="w-4 h-4 text-[#475569]" strokeWidth={1.75} aria-hidden="true" />
+                                <KubaiDownload size={20} color="#3B3E95" trigger="parent" />
+                                <span>PDF</span>
                               </a>
                             </Button>
-                          ) : null}
-                          <RaisedButton asChild size="sm">
+                          ) : (
+                            <span className="w-[64px] h-9 shrink-0" aria-hidden="true" />
+                          )}
+                          <RaisedButton asChild size="sm" className="w-[82px] px-2.5 text-[12px]">
                             <Link href={`/projects/${p.id}`}>Buka BoM</Link>
                           </RaisedButton>
                           {canDeleteDraft && p.status === "DRAFT" ? (
                             <Button
                               type="button"
                               variant="outline"
-                              size="icon"
+                              size="sm"
+                              data-kubai-trigger
                               onClick={() => {
                                 setDeleteErr(null);
                                 setDeleteTarget(p);
                               }}
                               aria-label={`Hapus draft ${p.client_name}`}
                               title="Hapus draft proyek"
-                              className="rounded-[9px] text-[#64748B] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+                              className="h-9 w-[76px] px-2 gap-1 rounded-[9px] text-[12px] font-medium text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2]"
                             >
-                              <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                              <KubaiTrash size={20} color="#B91C1C" trigger="parent" />
+                              <span>Hapus</span>
                             </Button>
                           ) : (
-                            canDeleteDraft ? <span className="w-9 h-9 shrink-0" aria-hidden="true" /> : null
+                            canDeleteDraft ? <span className="w-[76px] h-9 shrink-0" aria-hidden="true" /> : null
                           )}
                         </div>
                       </TableCell>

@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
   FileText,
+  Languages,
   Loader2,
   Lock,
   ShieldAlert,
 } from "lucide-react";
-import { api, exportUrl, formatRp } from "@/lib/api";
+import { api, exportUrl, formatRp, getAuthToken } from "@/lib/api";
 import { Project } from "@/lib/types";
 
 interface Props {
@@ -18,10 +19,33 @@ interface Props {
   onProjectUpdated: (p: Project, feedbackText?: string) => void;
 }
 
+function appendQuery(url: string, key: string, value: string): string {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
+
 export function CommercialSummary({ project, onProjectUpdated }: Props) {
   const s = project.summary_json;
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [proposalLang, setProposalLang] = useState<"id" | "en">("id");
+
+  useEffect(() => {
+    try {
+      const tok = getAuthToken();
+      if (!tok) return;
+      const parts = tok.split(".");
+      if (parts.length >= 2) {
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+        if (payload?.role) setUserRole(String(payload.role));
+      }
+    } catch {
+      // ignore token parse errors
+    }
+  }, []);
+
+  const canApprove = !userRole || ["DIRECTOR", "ADMIN", "DEVELOPER"].includes(userRole);
 
   const handleModeChange = async (mode: "TIWA_ACTUAL" | "SDD_STANDARD") => {
     setSaving(true);
@@ -115,13 +139,18 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
             Markup Material (x)
           </label>
           <input
+            key={`mat-${project.markup_material}`}
             id="markup-mat"
             type="number"
+            min={0.01}
+            max={50}
             step="0.05"
-            defaultValue={project.markup_material}
-            onBlur={(e) =>
-              handleMarkupSave(Number(e.target.value || 1.8), project.markup_labor, project.include_ppn)
-            }
+            defaultValue={Number(Number(project.markup_material).toFixed(2))}
+            onBlur={(e) => {
+              const val = Math.max(0.01, Math.min(50, Number(e.target.value || 1.8)));
+              e.target.value = String(val);
+              handleMarkupSave(val, project.markup_labor, project.include_ppn);
+            }}
             className="tiwa-input font-semibold"
           />
         </div>
@@ -130,14 +159,19 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
             Markup Labor (x)
           </label>
           <input
+            key={`lab-${project.markup_labor}`}
             id="markup-lab"
             type="number"
+            min={0.01}
+            max={50}
             step="0.05"
-            defaultValue={project.markup_labor}
+            defaultValue={Number(Number(project.markup_labor).toFixed(2))}
             disabled={project.pricing_mode === "TIWA_ACTUAL"}
-            onBlur={(e) =>
-              handleMarkupSave(project.markup_material, Number(e.target.value || 2.0), project.include_ppn)
-            }
+            onBlur={(e) => {
+              const val = Math.max(0.01, Math.min(50, Number(e.target.value || 2.0)));
+              e.target.value = String(val);
+              handleMarkupSave(project.markup_material, val, project.include_ppn);
+            }}
             className="tiwa-input font-semibold disabled:bg-[#F1F5F9] disabled:text-[#64748B]"
           />
         </div>
@@ -265,6 +299,30 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
 
       {/* Exports & Approval */}
       <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#64748B]">
+            <Languages className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>Bahasa Proposal</span>
+          </span>
+          <div
+            role="group"
+            aria-label="Bahasa dokumen proposal"
+            className="eval-tabs shrink-0"
+          >
+            {(["id", "en"] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                aria-selected={proposalLang === code}
+                onClick={() => setProposalLang(code)}
+                className="eval-tab px-2.5 py-1 text-[11.5px] font-semibold uppercase tabular-nums"
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {s.pdf_export_locked ? (
           <button type="button" disabled className="tiwa-secondary-btn w-full min-h-[44px]">
             <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -272,7 +330,7 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
           </button>
         ) : (
           <a
-            href={exportUrl(project.id, "proposal.pdf")}
+            href={appendQuery(exportUrl(project.id, "proposal.pdf"), "lang", proposalLang)}
             target="_blank"
             rel="noreferrer"
             className="tiwa-primary-btn w-full min-h-[44px]"
@@ -294,7 +352,7 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
           </a>
 
           <a
-            href={exportUrl(project.id, "proposal.docx")}
+            href={appendQuery(exportUrl(project.id, "proposal.docx"), "lang", proposalLang)}
             target="_blank"
             rel="noreferrer"
             className="tiwa-secondary-btn"
@@ -308,8 +366,9 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
           <button
             type="button"
             onClick={handleApprove}
-            disabled={saving || s.pdf_export_locked}
-            className="tiwa-secondary-btn w-full text-[#3B3E95] border-[#3B3E95]/40 hover:bg-[#EEF2FF]"
+            disabled={saving || s.pdf_export_locked || !canApprove}
+            title={!canApprove ? "Khusus role Director / Admin" : undefined}
+            className="tiwa-secondary-btn w-full text-[#3B3E95] border-[#3B3E95]/40 hover:bg-[#EEF2FF] disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />

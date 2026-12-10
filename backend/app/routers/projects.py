@@ -19,6 +19,7 @@ from app.schemas import (
     AuditLogOut,
     CoPilotRequest,
     CoPilotResponse,
+    CoPilotSuggestionsResponse,
     ProjectBomItemCreate,
     ProjectBomItemOut,
     ProjectBomItemUpdate,
@@ -31,8 +32,15 @@ from app.schemas import (
 )
 from app.services.calculator import calculate_project_summary, compute_line_total
 from app.services.consistency_checker import run_consistency_audit
-from app.services.copilot import execute_copilot_instruction_with_crawl
-from app.services.decision_engine import evaluate_process_rules, generate_recommended_bom
+from app.services.copilot import (
+    execute_copilot_instruction_with_crawl,
+    generate_copilot_suggestions,
+)
+from app.services.decision_engine import (
+    evaluate_process_rules,
+    generate_recommended_bom,
+    sync_bom_with_active_modules,
+)
 from app.services.extractor_llm import (
     LAB_NUMERIC_KEYS,
     extract_lab_certificate,
@@ -187,6 +195,7 @@ def _merge_lab_params(valid_lab_items: list[dict[str, Any]]) -> dict[str, Any] |
         return None
     merged: dict[str, Any] = {}
     merged_quotes: dict[str, Any] = {}
+    extra_by_key: dict[str, dict[str, Any]] = {}
     paths: list[str] = []
     filenames: list[str] = []
     for item in valid_lab_items:
@@ -201,8 +210,28 @@ def _merge_lab_params(valid_lab_items: list[dict[str, Any]]) -> dict[str, Any] |
         for meta_k in ("source_water_type", "sample_source_name", "lab_name", "extractor_mode"):
             if p.get(meta_k):
                 merged[meta_k] = p[meta_k]
+        if isinstance(p.get("extra_parameters"), list):
+            for ep in p["extra_parameters"]:
+                if not isinstance(ep, dict):
+                    continue
+                label = str(ep.get("label") or ep.get("name") or ep.get("key") or "").strip()
+                val = ep.get("value")
+                if not label or val is None or str(val).strip() == "":
+                    continue
+                key = str(ep.get("key") or label).strip().lower()
+                extra_by_key[key] = {
+                    "key": key,
+                    "label": label,
+                    "value": val,
+                    "unit": str(ep.get("unit") or "-").strip() or "-",
+                    "limit": ep.get("limit"),
+                    "status": ep.get("status"),
+                }
         if isinstance(p.get("source_quotes"), dict):
             merged_quotes.update(p["source_quotes"])
+    merged_extra = list(extra_by_key.values())
+    if merged_extra:
+        merged["extra_parameters"] = merged_extra
     merged["source_quotes"] = merged_quotes
     merged["lab_image_path"] = paths[0] if paths else None
     merged["lab_image_paths"] = paths
@@ -210,8 +239,9 @@ def _merge_lab_params(valid_lab_items: list[dict[str, Any]]) -> dict[str, Any] |
     merged["uploaded_filename"] = (
         filenames[0] if len(filenames) == 1 else ", ".join(filenames)
     )
-    merged["matched_fields_count"] = sum(
-        1 for k in LAB_NUMERIC_KEYS if merged.get(k) is not None
+    merged["matched_fields_count"] = (
+        sum(1 for k in LAB_NUMERIC_KEYS if merged.get(k) is not None)
+        + len(merged_extra)
     )
     return merged
 
@@ -449,7 +479,7 @@ def get_project(
 def update_project(
     project_id: int,
     payload: ProjectUpdate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -458,8 +488,11 @@ def update_project(
     updates = payload.model_dump(exclude_unset=True)
     if updates.get("status") == "APPROVED" and user.role not in ("DIRECTOR", "ADMIN", "DEVELOPER"):
         raise HTTPException(status_code=403, detail="Approval proyek hanya melalui endpoint /approve oleh DIRECTOR/ADMIN/DEVELOPER.")
+    old_modules = dict(p.active_modules_json or {})
     for k, v in updates.items():
         setattr(p, k, v)
+    if "active_modules_json" in updates and isinstance(updates["active_modules_json"], dict):
+        sync_bom_with_active_modules(db, p, old_modules, updates["active_modules_json"])
     log_audit(db, user=user, action="UPDATE_PROJECT", project_id=p.id, detail={"fields": list(updates.keys())})
     _sync_summary(db, p)
     return _serialize_project(p)
@@ -474,6 +507,15 @@ def delete_project(
     p = db.query(Project).filter(Project.id == project_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
+    if user.role == "ENGINEER":
+        creator_log = (
+            db.query(AuditLog)
+            .filter(AuditLog.project_id == p.id, AuditLog.action == "CREATE_PROJECT")
+            .order_by(AuditLog.id.asc())
+            .first()
+        )
+        if creator_log and creator_log.actor_username != user.username:
+            raise HTTPException(status_code=403, detail="ENGINEER hanya dapat menghapus proyek yang dibuat sendiri.")
     log_audit(db, user=user, action="DELETE_PROJECT", project_id=None, detail={"deleted_id": p.id, "proposal_no": p.proposal_no})
     db.delete(p)
     db.commit()
@@ -483,7 +525,7 @@ def delete_project(
 @router.post("/{project_id}/regenerate-bom", response_model=ProjectOut)
 def regenerate_bom(
     project_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -491,7 +533,7 @@ def regenerate_bom(
         raise HTTPException(status_code=404, detail="Project not found")
     db.query(ProjectBomItem).filter(ProjectBomItem.project_id == p.id).delete()
     db.flush()
-    generate_recommended_bom(db, p)
+    generate_recommended_bom(db, p, force_reevaluate_modules=True)
     log_audit(db, user=user, action="REGENERATE_BOM", project_id=p.id)
     db.commit()
     db.refresh(p)
@@ -502,7 +544,7 @@ def regenerate_bom(
 def add_bom_item(
     project_id: int,
     payload: ProjectBomItemCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -526,7 +568,7 @@ def update_bom_item(
     project_id: int,
     bom_id: int,
     payload: ProjectBomItemUpdate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -551,7 +593,7 @@ def update_bom_item(
 def delete_bom_item(
     project_id: int,
     bom_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -566,11 +608,25 @@ def delete_bom_item(
     return _serialize_project(p)
 
 
+@router.get("/{project_id}/copilot/suggestions", response_model=CoPilotSuggestionsResponse)
+async def get_copilot_suggestions(
+    project_id: int,
+    refresh_ai: bool = False,
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
+    db: Session = Depends(get_db),
+) -> CoPilotSuggestionsResponse:
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    items, src = await generate_copilot_suggestions(db, p, refresh_ai=refresh_ai)
+    return CoPilotSuggestionsResponse(suggestions=items, source=src)
+
+
 @router.post("/{project_id}/copilot", response_model=CoPilotResponse)
 async def run_copilot(
     project_id: int,
     payload: CoPilotRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> CoPilotResponse:
     p = db.query(Project).filter(Project.id == project_id).first()
@@ -601,6 +657,9 @@ async def run_copilot(
         crawl_plan_id=cp_res.crawl_plan_id,
         crawl_steps=cp_res.crawl_steps,
         web_candidates=cp_res.web_candidates,
+        subtotal_before=cp_res.subtotal_before,
+        subtotal_after=cp_res.subtotal_after,
+        reasoning=cp_res.reasoning,
         project=_serialize_project(p),
     )
 
@@ -619,6 +678,11 @@ def approve_project(
         raise HTTPException(
             status_code=422,
             detail=f"Tidak dapat approve proyek: masih ada {summary['unpriced_active_items_count']} item aktif bernilai Rp 0.",
+        )
+    if float(summary.get("subtotal_excl_ppn", 0) or 0) <= 0 or float(summary.get("grand_total_incl_ppn", 0) or 0) <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Tidak dapat approve proyek dengan nilai total <= Rp 0 (periksa markup dan harga item).",
         )
     if summary.get("is_expired"):
         raise HTTPException(
@@ -664,7 +728,7 @@ def get_project_consistency(
 @router.get("/{project_id}/audit-logs", response_model=list[AuditLogOut])
 def get_project_audit_logs(
     project_id: int,
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> list[AuditLog]:
     return (

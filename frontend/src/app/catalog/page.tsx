@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { WorkspaceTopbar } from "@/components/AppShell";
+import { RaisedButton } from "@/components/ui/raised-button";
 import {
   CatalogImportModal,
   PriceSourceOption,
@@ -30,8 +31,6 @@ import {
 } from "@/lib/types";
 
 type SortOption = "default" | "name_asc" | "cost_desc" | "cost_asc";
-
-const SelectedContent = "selectedcontent" as unknown as React.ElementType;
 
 const PRICE_SOURCE_LABELS: Record<string, string> = {
   HISTORICAL_HPP: "Historis HPP",
@@ -89,21 +88,12 @@ export default function CatalogPage() {
   const [flashedId, setFlashedId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
-  const [supportsBaseSelect, setSupportsBaseSelect] = useState(false);
 
   // Bulk document import + review phase state
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importPreview, setImportPreview] = useState<CatalogImportPreviewResponse | null>(null);
   const [importPriceSource, setImportPriceSource] =
     useState<PriceSourceOption>("SUPPLIER_PRICELIST");
-
-  useEffect(() => {
-    setSupportsBaseSelect(
-      typeof CSS !== "undefined" &&
-        typeof CSS.supports === "function" &&
-        CSS.supports("appearance", "base-select")
-    );
-  }, []);
 
   const load = async (query = "") => {
     setLoading(true);
@@ -309,26 +299,27 @@ export default function CatalogPage() {
         title="Katalog Komponen"
         right={
           <div className="flex items-center gap-2">
-            <button
+            <RaisedButton
               type="button"
+              variant="surface"
+              size="sm"
               onClick={() => setImportModalOpen(true)}
-              className="tiwa-secondary-btn min-h-[38px] px-3 sm:px-4"
             >
               <Upload className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>
                 Impor<span className="hidden sm:inline"> Dokumen</span>
               </span>
-            </button>
-            <button
+            </RaisedButton>
+            <RaisedButton
               type="button"
+              size="sm"
               onClick={openAddDialog}
-              className="tiwa-primary-btn min-h-[38px] px-3 sm:px-4"
             >
               <Plus className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
               <span>
                 Tambah<span className="hidden sm:inline"> SKU</span>
               </span>
-            </button>
+            </RaisedButton>
           </div>
         }
       />
@@ -386,11 +377,6 @@ export default function CatalogPage() {
                 }}
                 className="tiwa-select w-full sm:w-[260px] h-10 appearance-none pl-3.5 pr-9 border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-[8px] text-[13px] font-medium text-[#0F172A] bg-white"
               >
-                {supportsBaseSelect && (
-                  <button type="button" className="tiwa-select-btn">
-                    <SelectedContent className="tiwa-select-value" />
-                  </button>
-                )}
                 <option value="">Semua kategori</option>
                 {sortedCategories.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -431,20 +417,15 @@ export default function CatalogPage() {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={resetFilters}
-              disabled={!hasActiveFilter}
-              aria-hidden={!hasActiveFilter || undefined}
-              tabIndex={hasActiveFilter ? 0 : -1}
-              className={`h-10 px-3 rounded-[8px] text-[13px] font-medium text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors duration-150 ${
-                hasActiveFilter
-                  ? "inline-flex items-center"
-                  : "hidden lg:inline-flex lg:items-center lg:invisible lg:pointer-events-none"
-              }`}
-            >
-              Reset
-            </button>
+            {hasActiveFilter ? (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="h-10 px-3 rounded-[8px] text-[13px] font-medium text-[#3B3E95] hover:bg-[#EEF2FF] transition-colors duration-150 inline-flex items-center"
+              >
+                Reset
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -545,10 +526,10 @@ export default function CatalogPage() {
               </colgroup>
               <thead>
                 <tr>
-                  <th className="py-3 pl-5 md:pl-8 pr-4">Komponen &amp; SKU</th>
-                  <th className="py-3 px-4">Kategori</th>
-                  <th className="py-3 px-4">Sumber Harga</th>
-                  <th className="py-3 pl-4 pr-5 md:pr-8 text-right">
+                  <th className="py-3 pl-5 md:pl-8 pr-4 text-left">Komponen &amp; SKU</th>
+                  <th className="py-3 px-4 text-left">Kategori</th>
+                  <th className="py-3 px-4 text-left">Sumber Harga</th>
+                  <th className="py-3 pl-4 pr-5 md:pr-8 text-left">
                     Harga Modal (Rp)
                   </th>
                 </tr>
@@ -842,11 +823,6 @@ export default function CatalogPage() {
                   onChange={(e) => setNewCat(e.target.value)}
                   className="tiwa-input tiwa-select appearance-none pr-9 text-[14px]"
                 >
-                  {supportsBaseSelect && (
-                    <button type="button" className="tiwa-select-btn">
-                      <SelectedContent className="tiwa-select-value" />
-                    </button>
-                  )}
                   {sortedCategories.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.name}
