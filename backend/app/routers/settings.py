@@ -59,6 +59,8 @@ def get_settings(_dev: User = Depends(require_roles("DEVELOPER"))) -> dict[str, 
         "camoufox_timeout_seconds": s.camoufox_timeout_seconds,
         "camoufox_headless": s.camoufox_headless,
         "camoufox_block_images": s.camoufox_block_images,
+        "bom_planner_mode": s.bom_planner_mode,
+        "enable_llm_decision_audit": s.enable_llm_decision_audit,
     }
 
 

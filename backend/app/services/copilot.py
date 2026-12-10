@@ -15,6 +15,7 @@ from app.models import MasterItem, Project, ProjectBomItem
 from app.schemas import CoPilotSuggestionItem, CrawlTraceStep, MarketplaceCandidate
 from app.services.calculator import calculate_project_summary
 from app.services.camoufox_agent import run_camoufox_crawl_agent
+from app.services.decision_engine import sync_bom_with_active_modules
 from app.services.extractor_llm import call_llm_json
 
 
@@ -575,6 +576,7 @@ Format JSON:
         actions.append(f"Ubah {updated} komponen pompa dari SS316 kembali ke SS304.")
 
     active_mods = dict(project.active_modules_json or {})
+    old_mods = dict(active_mods)
     toggle_map = intent.get("toggle_modules") or {}
     for mod_key, mod_val in toggle_map.items():
         if mod_val is None:
@@ -582,77 +584,7 @@ Format JSON:
         prev_val = bool(active_mods.get(mod_key, False))
         desired_val = bool(mod_val)
         active_mods[mod_key] = desired_val
-        matched = False
-        changed_items = False
-        for b in project.bom_items:
-            is_target = False
-            if mod_key == "cip_system" and b.category_code == "13_CIP_SYSTEM":
-                is_target = True
-            elif mod_key == "uv_sterilizer" and b.category_code == "14_UV_STERILIZER":
-                is_target = True
-            elif mod_key == "ozone_generator" and b.subgroup == "ozone":
-                is_target = True
-            elif mod_key == "sand_filter" and "silica sand" in b.item_name.lower():
-                is_target = True
-            elif mod_key == "manganese_filter" and ("manganese" in b.item_name.lower() or "ferrolite" in b.item_name.lower()):
-                is_target = True
-            elif mod_key == "carbon_filter" and ("carbon" in b.item_name.lower() or "haycarb" in b.item_name.lower()):
-                is_target = True
-            elif mod_key == "softener_filter" and ("softener" in b.item_name.lower() or "resin kation" in b.item_name.lower() or "brine tank" in b.item_name.lower()):
-                is_target = True
-            elif mod_key == "antiscalant_dosing" and b.category_code == "12_CHEMICAL_DOSING" and "scalant" in b.item_name.lower():
-                is_target = True
-            elif mod_key == "uf_system" and ("ultrafiltration" in b.item_name.lower() or b.subgroup == "uf"):
-                is_target = True
-            elif mod_key == "h2s_aeration" and "h2s" in b.item_name.lower():
-                is_target = True
-            elif mod_key == "sbs_dechlorination" and "sbs" in b.item_name.lower():
-                is_target = True
-            if is_target:
-                matched = True
-                if b.is_active != desired_val:
-                    b.is_active = desired_val
-                    changed_items = True
-
-        if bool(mod_val) and not matched:
-            if mod_key == "cip_system":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="13_CIP_SYSTEM", category_name=CATEGORY_NAME_MAP["13_CIP_SYSTEM"], subgroup="cip", sort_order=850, item_name="CIP Tank 250 L (Profil PE)", qty=1, unit="pcs", unit_cost=850000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="13_CIP_SYSTEM", category_name=CATEGORY_NAME_MAP["13_CIP_SYSTEM"], subgroup="cip", sort_order=851, item_name="Pompa CIP CNP CHLF 4-30 Cap. 4 m3/h", qty=1, unit="unit", unit_cost=7102000.0, power_kw=0.55, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="13_CIP_SYSTEM", category_name=CATEGORY_NAME_MAP["13_CIP_SYSTEM"], subgroup="cip", sort_order=852, item_name='Pipa, Fitting & Ball Valve PVC AW 1 1/4" (Jalur CIP)', qty=1, unit="lot", unit_cost=750000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "uv_sterilizer":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="14_UV_STERILIZER", category_name=CATEGORY_NAME_MAP["14_UV_STERILIZER"], subgroup="uv", sort_order=860, item_name="UV Viqua/Pro VP 950 Kapasitas 34 GPM", qty=1, unit="pcs", unit_cost=20500000.0, power_kw=0.12, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="14_UV_STERILIZER", category_name=CATEGORY_NAME_MAP["14_UV_STERILIZER"], subgroup="uv", sort_order=861, item_name="Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt", qty=1, unit="pcs", unit_cost=800000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="14_UV_STERILIZER", category_name=CATEGORY_NAME_MAP["14_UV_STERILIZER"], subgroup="uv", sort_order=862, item_name="Ongkir UV & Material Koneksi Instalasi", qty=1, unit="lot", unit_cost=1000000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "ozone_generator":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="16_CAT_OZONE_LAIN_LABOR", category_name=CATEGORY_NAME_MAP["16_CAT_OZONE_LAIN_LABOR"], subgroup="ozone", sort_order=870, item_name="Ozone Generator 10g/h", qty=1, unit="pcs", unit_cost=6000000.0, power_kw=0.15, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="16_CAT_OZONE_LAIN_LABOR", category_name=CATEGORY_NAME_MAP["16_CAT_OZONE_LAIN_LABOR"], subgroup="ozone", sort_order=871, item_name='Venturi Injector 1" (SS316)', qty=1, unit="pcs", unit_cost=6000000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="16_CAT_OZONE_LAIN_LABOR", category_name=CATEGORY_NAME_MAP["16_CAT_OZONE_LAIN_LABOR"], subgroup="ozone", sort_order=872, item_name="Selang PTFE Tubing & Material Instalasi Ozone SS316", qty=1, unit="pcs", unit_cost=8500000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="16_CAT_OZONE_LAIN_LABOR", category_name=CATEGORY_NAME_MAP["16_CAT_OZONE_LAIN_LABOR"], subgroup="ozone", sort_order=873, item_name="Electrical Ozone - Kabel NYYHY, Junction Box, Kontaktor, MCB", qty=1, unit="pcs", unit_cost=3000000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "sand_filter":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=880, item_name="FRP Vessel Silica Sand Filter", qty=1, unit="unit", unit_cost=5780000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=881, item_name="RUNXIN Automatic Filter Valve", qty=1, unit="unit", unit_cost=4700000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=882, item_name="Silica Sand @40kg/bag KDK", qty=6, unit="bag", unit_cost=150000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "manganese_filter":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=883, item_name="FRP Vessel Manganese / Ferrolite Filter", qty=1, unit="unit", unit_cost=5780000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=884, item_name="RUNXIN Automatic Filter Valve", qty=1, unit="unit", unit_cost=4700000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=885, item_name="Manganese Greensand / Ferrolite @25kg/bag", qty=5, unit="bag", unit_cost=475000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "softener_filter":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=886, item_name="FRP Softener Vessel (S.M Softener)", qty=1, unit="unit", unit_cost=7475000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=887, item_name="RUNXIN Automatic Softener Valve", qty=1, unit="unit", unit_cost=5200000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=888, item_name="Resin Kation Softener @25L/bag", qty=6, unit="bag", unit_cost=1150000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=889, item_name="Brine Tank PE 100L + Garam Industri", qty=1, unit="set", unit_cost=1650000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "uf_system":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="08_HOUSING_CARTRIDGE", category_name=CATEGORY_NAME_MAP["08_HOUSING_CARTRIDGE"], subgroup="uf", sort_order=890, item_name="Ultrafiltration (UF) Hollow Fiber Module (SDI Reduction)", qty=1, unit="set", unit_cost=24000000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="08_HOUSING_CARTRIDGE", category_name=CATEGORY_NAME_MAP["08_HOUSING_CARTRIDGE"], subgroup="uf", sort_order=891, item_name="Rack, Valve Backwash & Pipa Koneksi UF", qty=1, unit="lot", unit_cost=4000000.0, price_status="CATALOG", is_active=True))
-            elif mod_key == "h2s_aeration":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=892, item_name="Tray Aerator / Degasser Tower H2S", qty=1, unit="unit", unit_cost=8500000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="11_FRP_MEDIA", category_name=CATEGORY_NAME_MAP["11_FRP_MEDIA"], subgroup="frp_media", sort_order=893, item_name="Ring Blower Aerasi + Diffuser Udara", qty=1, unit="set", unit_cost=4000000.0, power_kw=0.37, price_status="CATALOG", is_active=True))
-            elif mod_key == "sbs_dechlorination":
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="12_CHEMICAL_DOSING", category_name=CATEGORY_NAME_MAP["12_CHEMICAL_DOSING"], subgroup="dosing", sort_order=894, item_name="Dosing Pump ProMinent (SBS Dechlorination)", qty=1, unit="unit", unit_cost=8500000.0, power_kw=0.02, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="12_CHEMICAL_DOSING", category_name=CATEGORY_NAME_MAP["12_CHEMICAL_DOSING"], subgroup="dosing", sort_order=895, item_name="Tangki Chemical PE 250 L (SBS)", qty=1, unit="pcs", unit_cost=850000.0, price_status="CATALOG", is_active=True))
-                db.add(ProjectBomItem(project_id=project.id, section_type="RO_MAIN", category_code="12_CHEMICAL_DOSING", category_name=CATEGORY_NAME_MAP["12_CHEMICAL_DOSING"], subgroup="dosing", sort_order=896, item_name="Sodium Bisulfite (SBS) Food Grade @25kg/bag", qty=2, unit="bag", unit_cost=525000.0, price_status="CATALOG", is_active=True))
-
-        if prev_val != desired_val or changed_items or (desired_val and not matched):
+        if prev_val != desired_val:
             diff_items.append({
                 "action": "TOGGLE_MODULE",
                 "item_name": mod_key,
@@ -662,6 +594,8 @@ Format JSON:
             actions.append(f"Modul '{mod_key}' diatur ke {'AKTIF' if desired_val else 'NONAKTIF'}.")
 
     project.active_modules_json = active_mods
+    if toggle_map:
+        sync_bom_with_active_modules(db, project, old_mods, active_mods)
 
     if intent.get("include_distribution_system") is not None:
         fn = dict(project.field_notes_json or {})

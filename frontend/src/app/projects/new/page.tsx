@@ -2452,9 +2452,7 @@ export default function NewProjectPage() {
                                       aria-pressed={isAct}
                                       onClick={() => {
                                         const next = !isAct;
-                                        if (m.id in briefOverridesRef.current) {
-                                          briefOverridesRef.current[m.id] = next;
-                                        }
+                                        briefOverridesRef.current[m.id] = next;
                                         setActiveModules({
                                           ...activeModules,
                                           [m.id]: next,

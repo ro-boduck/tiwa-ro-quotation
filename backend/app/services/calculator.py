@@ -232,7 +232,7 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     else:
         risk_tier = "LOW"
 
-    return {
+    result: dict[str, Any] = {
         "pricing_mode": project.pricing_mode,
         "include_distribution_system": include_dist,
         "category_subtotals_ro": category_subtotals_ro,
@@ -277,3 +277,15 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
         "pdf_export_locked": len(unpriced_active_items) > 0,
         "category_order": [c["code"] for c in sorted(CATEGORY_BLOCKS, key=lambda x: CATEGORY_ORDER_MAP[x["code"]])],
     }
+    prev_summary = project.summary_json if isinstance(getattr(project, "summary_json", None), dict) else {}
+    for meta_key in (
+        "design_basis",
+        "engineering_warnings",
+        "missing_critical_params",
+        "hydraulic_sizing",
+        "wetted_material",
+        "bom_planner_summary",
+    ):
+        if meta_key in prev_summary and prev_summary[meta_key] is not None:
+            result[meta_key] = prev_summary[meta_key]
+    return result

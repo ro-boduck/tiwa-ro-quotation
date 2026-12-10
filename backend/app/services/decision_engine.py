@@ -9,6 +9,7 @@ from app.constants import (
     CATEGORY_NAME_MAP,
     DEFAULT_ACTIVE_MODULES,
     resolve_fallback_feed_flow,
+    resolve_operating_hours,
 )
 from app.models import MasterItem, Project, ProjectBomItem
 from app.services.calculator import calculate_project_summary
@@ -194,6 +195,19 @@ def evaluate_process_rules(
         if not modules.get("carbon_filter") and not modules.get("sbs_dechlorination"):
             modules["carbon_filter"] = True
             reasons.append("Activated Carbon Filter dikunci aktif sebagai proteksi deklorinasi hulu membran RO.")
+    if modules.get("carbon_filter") and modules.get("sbs_dechlorination"):
+        eff_prod_flow = float(
+            projection_params.get("product_flow_m3h")
+            or (
+                float(projection_params["feed_flow_m3h"]) * (recovery_pct / 100.0)
+                if projection_params.get("feed_flow_m3h")
+                else 0.0
+            )
+        )
+        cap_cmd = eff_prod_flow * 20.0
+        if cap_cmd < 50.0:
+            modules["sbs_dechlorination"] = False
+            reasons.append("SBS Dechlorination dinonaktifkan karena Activated Carbon Filter sudah menangani deklorinasi.")
 
     if include_dist:
         modules["distribution_pump"] = True
@@ -434,7 +448,7 @@ def find_similar_reference_projects(db: Session, capacity_m3_day: float, raw_tds
     return [x[1] for x in scored[:limit]]
 
 
-def generate_recommended_bom(
+def generate_recommended_bom_deterministic(
     db: Session,
     project: Project,
     *,
@@ -445,6 +459,9 @@ def generate_recommended_bom(
     proj = dict(project.projection_params_json or {})
     proj["system_type"] = project.system_type
     field = project.field_notes_json or {}
+    op_hours_rule = float(resolve_operating_hours(field, proj) or 20.0)
+    if not proj.get("product_flow_m3h") and float(project.capacity_m3_day or 0.0) > 0:
+        proj["product_flow_m3h"] = round(float(project.capacity_m3_day) / max(op_hours_rule, 1.0), 3)
 
     rule_eval = evaluate_process_rules(lab, proj, field)
     if force_reevaluate_modules or not project.active_modules_json:
@@ -620,11 +637,12 @@ def generate_recommended_bom(
         add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", "Coupling Victaulic & Grooving High-Pressure RO", max(2, pv_qty * 2), "pcs", 950000.0)
         add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} #1000", max(1, qty_mult - 1), "pcs", 950000.0)
     else:
+        ppr_excludes = ("%1/2%", "%1/4%", "%3/4%", "% x %") if hpp_in == '1"' else ("% x %",)
         add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="RCK-PPR-PN20", name_likes=(f"%{hpp_dn}%",), fallback_name=f"Pipa PP-R Rucika Kelen Green PN20 {hpp_dn} ({hpp_in}) x 4M (HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=262400.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDL Watermur PPR%", f"%{hpp_in_clean}%"), fallback_name=f"SDL Watermur PPR {hpp_in} (Male Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=270000.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDD Watermur PPR%", f"%{hpp_in_clean}%"), fallback_name=f"SDD Watermur PPR {hpp_in} (Female Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=215100.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Elbow PPR%", f"%{hpp_in_clean}%"), fallback_name=f"Elbow PPR PN20 {hpp_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=28800.0)
-        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Tee PPR%", f"%{hpp_in_clean}%"), fallback_name=f"Tee PPR PN20 {hpp_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=51500.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDL Watermur PPR%", f"%{hpp_in}%"), exclude_likes=ppr_excludes, fallback_name=f"SDL Watermur PPR {hpp_in} (Male Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=270000.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%SDD Watermur PPR%", f"%{hpp_in}%"), exclude_likes=ppr_excludes, fallback_name=f"SDD Watermur PPR {hpp_in} (Female Union HPP)", qty=2 * qty_mult, unit="pcs", fallback_cost=215100.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Elbow PPR%", f"%{hpp_in}%"), exclude_likes=ppr_excludes, fallback_name=f"Elbow PPR PN20 {hpp_in}", qty=4 * qty_mult, unit="pcs", fallback_cost=28800.0)
+        add_catalog_or_fallback("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", sku_prefix="TIWA-", name_likes=("%Tee PPR%", f"%{hpp_in}%"), exclude_likes=ppr_excludes, fallback_name=f"Tee PPR PN20 {hpp_in}", qty=2 * qty_mult, unit="pcs", fallback_cost=51500.0)
         add_row("RO_MAIN", "05_MATERIAL_PPR_HPP", "ppr_hpp", f"Check Valve Spring {wetted_mat} {hpp_in} (Tusen Klep HPP)", 1, "pcs", 490000.0 if wetted_mat != "SS304" else 350000.0)
 
     # 6. PRODUCT TANK
@@ -786,11 +804,20 @@ def generate_recommended_bom(
         add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Elbow & Tee PVC AW {pvc_in} (Jalur CIP)", 8, "pcs", 15000.0)
         add_row("RO_MAIN", "13_CIP_SYSTEM", "cip", f"Watermur & Ball Valve PVC AW {pvc_in} (Jalur CIP)", 6, "pcs", 75000.0)
 
-    # 14. UV STERILIZER
+    def _add_uv_package(section: str, suffix: str = "") -> None:
+        permeate_m3h = round(float(project.capacity_m3_day or 0.0) / max(op_hours_rule, 1.0), 2)
+        if permeate_m3h <= 1.5:
+            add_row(section, "14_UV_STERILIZER", "uv", f"UV Sterilizer 6-12 GPM (1.5 - 2.7 m3/h) SS304{suffix}", 1, "pcs", 4500000.0, power_kw=0.04, specs_note=f"Sizing proporsional permeate {permeate_m3h:.2f} m3/h")
+        elif permeate_m3h <= 4.0:
+            add_row(section, "14_UV_STERILIZER", "uv", f"UV Sterilizer 18-24 GPM (4.0 - 5.4 m3/h) SS304{suffix}", 1, "pcs", 9500000.0, power_kw=0.08, specs_note=f"Sizing proporsional permeate {permeate_m3h:.2f} m3/h")
+        else:
+            add_catalog_or_fallback(section, "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%VP 950%",), fallback_name=f"UV Viqua/Pro VP 950 Kapasitas 34 GPM{suffix}", qty=1, unit="pcs", fallback_cost=20500000.0, power_kw=0.12)
+            add_catalog_or_fallback(section, "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%Stabilizer Matsuyama%",), fallback_name=f"Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt{suffix}", qty=1, unit="pcs", fallback_cost=800000.0)
+            add_row(section, "14_UV_STERILIZER", "uv", f"Ongkir UV & Material Koneksi Instalasi{suffix}", 1, "lot", 1000000.0)
+
+    # 14. UV STERILIZER (bertingkat sesuai kapasitas permeate)
     if modules.get("uv_sterilizer") and not field.get("include_distribution_system"):
-        add_catalog_or_fallback("RO_MAIN", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%VP 950%",), fallback_name="UV Viqua/Pro VP 950 Kapasitas 34 GPM", qty=1, unit="pcs", fallback_cost=20500000.0, power_kw=0.12)
-        add_catalog_or_fallback("RO_MAIN", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%Stabilizer Matsuyama%",), fallback_name="Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt", qty=1, unit="pcs", fallback_cost=800000.0)
-        add_row("RO_MAIN", "14_UV_STERILIZER", "uv", "Ongkir UV & Material Koneksi Instalasi", 1, "lot", 1000000.0)
+        _add_uv_package("RO_MAIN")
 
     # 15. INSTRUMENT & VALVE
     add_catalog_or_fallback("RO_MAIN", "15_INSTRUMENT_VALVE", "instrument_valve", sku_prefix="TIWA-", name_likes=("%Danfoss KP5%",), fallback_name="Pressure Switch 0-25 bar (Danfoss KP5)", qty=1, unit="pcs", fallback_cost=750000.0)
@@ -853,9 +880,7 @@ def generate_recommended_bom(
         if modules.get("post_chlorine_dosing"):
             add_dosing_stream("DISTRIBUTION", "Post-Chlorine Distribusi", "Dosing Pump ProMinent Chlorine (Jalur Distribusi)", 10500000.0, 250, 850000.0, "Chlorine / NaOCl Food Grade @30kg/jerigen (Distribusi)", 2, "pcs", 450000.0)
         if modules.get("uv_sterilizer"):
-            add_catalog_or_fallback("DISTRIBUTION", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%VP 950%",), fallback_name="UV Viqua/Pro VP 950 Kapasitas 34 GPM (Distribusi)", qty=1, unit="pcs", fallback_cost=20500000.0, power_kw=0.12)
-            add_catalog_or_fallback("DISTRIBUTION", "14_UV_STERILIZER", "uv", sku_prefix="TIWA-", name_likes=("%Stabilizer Matsuyama%",), fallback_name="Stabilizer Matsuyama 1000 Watt 1 KVA Stavolt (Distribusi)", qty=1, unit="pcs", fallback_cost=800000.0)
-            add_row("DISTRIBUTION", "14_UV_STERILIZER", "uv", "Ongkir UV & Material Koneksi Instalasi (Distribusi)", 1, "lot", 1000000.0)
+            _add_uv_package("DISTRIBUTION", " (Distribusi)")
         add_row("DISTRIBUTION", "16_CAT_OZONE_LAIN_LABOR", "labor_workshop", "Pekerjaan di workshop Distribusi 7 hari x 3 orang", 7, "hari", 600000.0, formula_note="Standar TiWA: Rp 200rb x 3 teknisi/hari")
         add_row("DISTRIBUTION", "16_CAT_OZONE_LAIN_LABOR", "labor_field", "Installasi di lapangan Distribusi 14 hari x 4 orang", 14, "hari", 1000000.0, formula_note="Standar TiWA: Rp 250rb x 4 teknisi/hari")
 
@@ -867,7 +892,69 @@ def generate_recommended_bom(
     summary["missing_critical_params"] = rule_eval["missing_critical_params"]
     summary["hydraulic_sizing"] = rule_eval["hydraulic_sizing"]
     summary["wetted_material"] = wetted_mat
-    summary["design_basis"] = rule_eval["design_basis"]
+    summary["design_basis"] = {**(rule_eval.get("design_basis") or {}), "planner_mode": "DETERMINISTIC"}
+    project.summary_json = summary
+    project.risk_tier = summary.get("risk_tier", "MEDIUM")
+    return rows
+
+
+def generate_recommended_bom(
+    db: Session,
+    project: Project,
+    *,
+    force_reevaluate_modules: bool = False,
+) -> list[ProjectBomItem]:
+    """Synchronous entry point (used by tests & deterministic fallback)."""
+    return generate_recommended_bom_deterministic(
+        db,
+        project,
+        force_reevaluate_modules=force_reevaluate_modules,
+    )
+
+
+async def generate_recommended_bom_hybrid(
+    db: Session,
+    project: Project,
+    *,
+    force_reevaluate_modules: bool = False,
+) -> list[ProjectBomItem]:
+    """Hybrid entry point: Decision Model + LLM Planner with safe deterministic fallback."""
+    from app.services.bom_planner_llm import run_hybrid_bom_planner
+
+    lab = project.lab_params_json or {}
+    proj = dict(project.projection_params_json or {})
+    proj["system_type"] = project.system_type
+    field = project.field_notes_json or {}
+    rule_eval = evaluate_process_rules(lab, proj, field)
+
+    hybrid_res = await run_hybrid_bom_planner(
+        db,
+        project,
+        rule_eval=rule_eval,
+        force_reevaluate_modules=force_reevaluate_modules,
+    )
+    if hybrid_res is None:
+        return generate_recommended_bom_deterministic(
+            db,
+            project,
+            force_reevaluate_modules=force_reevaluate_modules,
+        )
+
+    rows, meta = hybrid_res
+    project.active_modules_json = meta["final_modules"]
+    for row in rows:
+        db.add(row)
+    db.flush()
+    db.refresh(project)
+
+    summary = calculate_project_summary(project, rows)
+    summary["design_basis"] = {
+        **(rule_eval.get("design_basis") or {}),
+        "planner_mode": meta["planner_mode"],
+        "self_correction_attempts": meta["self_correction_attempts"],
+        "engineering_summary": meta["engineering_summary"],
+        "decision_model_scores": meta["decision_model_scores"],
+    }
     project.summary_json = summary
     project.risk_tier = summary.get("risk_tier", "MEDIUM")
     return rows

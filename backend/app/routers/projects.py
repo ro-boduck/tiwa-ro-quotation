@@ -39,6 +39,7 @@ from app.services.copilot import (
 from app.services.decision_engine import (
     evaluate_process_rules,
     generate_recommended_bom,
+    generate_recommended_bom_hybrid,
     sync_bom_with_active_modules,
 )
 from app.services.extractor_llm import (
@@ -119,6 +120,13 @@ def _serialize_project(p: Project) -> ProjectOut:
         bom_items=bom_out,
         consistency_report=consistency,
     )
+
+
+def _invalidate_approval_if_needed(project: Project) -> None:
+    if project.status == "APPROVED":
+        project.status = "DRAFT"
+        project.approved_by = None
+        project.approved_at = None
 
 
 def _sync_summary(db: Session, project: Project) -> None:
@@ -446,7 +454,7 @@ async def create_project(
     db.flush()
 
     if payload.auto_generate_bom:
-        generate_recommended_bom(db, project)
+        await generate_recommended_bom_hybrid(db, project)
     else:
         project.summary_json = calculate_project_summary(project, [])
         project.risk_tier = project.summary_json.get("risk_tier", "MEDIUM")
@@ -489,6 +497,10 @@ def update_project(
     if updates.get("status") == "APPROVED" and user.role not in ("DIRECTOR", "ADMIN", "DEVELOPER"):
         raise HTTPException(status_code=403, detail="Approval proyek hanya melalui endpoint /approve oleh DIRECTOR/ADMIN/DEVELOPER.")
     old_modules = dict(p.active_modules_json or {})
+    if any(k not in ("status", "attn_name") for k in updates):
+        _invalidate_approval_if_needed(p)
+    if ("lab_params_json" in updates or "projection_params_json" in updates) and "data_verified_by_engineer" not in updates:
+        p.data_verified_by_engineer = False
     for k, v in updates.items():
         setattr(p, k, v)
     if "active_modules_json" in updates and isinstance(updates["active_modules_json"], dict):
@@ -523,18 +535,20 @@ def delete_project(
 
 
 @router.post("/{project_id}/regenerate-bom", response_model=ProjectOut)
-def regenerate_bom(
+async def regenerate_bom(
     project_id: int,
+    reevaluate_modules: bool = False,
     user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
     p = db.query(Project).filter(Project.id == project_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
+    _invalidate_approval_if_needed(p)
     db.query(ProjectBomItem).filter(ProjectBomItem.project_id == p.id).delete()
     db.flush()
-    generate_recommended_bom(db, p, force_reevaluate_modules=True)
-    log_audit(db, user=user, action="REGENERATE_BOM", project_id=p.id)
+    await generate_recommended_bom_hybrid(db, p, force_reevaluate_modules=reevaluate_modules)
+    log_audit(db, user=user, action="REGENERATE_BOM", project_id=p.id, detail={"reevaluate_modules": reevaluate_modules})
     db.commit()
     db.refresh(p)
     return _serialize_project(p)
@@ -556,6 +570,7 @@ def add_bom_item(
         data["category_name"] = CATEGORY_NAME_MAP.get(payload.category_code, payload.category_code)
     if data["is_active"] and data["qty"] > 0 and data["unit_cost"] <= 0:
         data["price_status"] = "NEEDS_MANUAL_QUOTE"
+    _invalidate_approval_if_needed(p)
     b = ProjectBomItem(project_id=p.id, sort_order=max_order + 1, **data)
     db.add(b)
     log_audit(db, user=user, action="ADD_BOM_ITEM", project_id=p.id, detail={"item_name": b.item_name, "unit_cost": b.unit_cost})
@@ -577,6 +592,7 @@ def update_bom_item(
     b = db.query(ProjectBomItem).filter(ProjectBomItem.id == bom_id, ProjectBomItem.project_id == project_id).first()
     if not b:
         raise HTTPException(status_code=404, detail="BoM item not found")
+    _invalidate_approval_if_needed(p)
     updates = payload.model_dump(exclude_unset=True)
     for k, v in updates.items():
         setattr(b, k, v)
@@ -602,6 +618,7 @@ def delete_bom_item(
     b = db.query(ProjectBomItem).filter(ProjectBomItem.id == bom_id, ProjectBomItem.project_id == project_id).first()
     if not b:
         raise HTTPException(status_code=404, detail="BoM item not found")
+    _invalidate_approval_if_needed(p)
     log_audit(db, user=user, action="DELETE_BOM_ITEM", project_id=p.id, detail={"bom_id": bom_id, "item_name": b.item_name})
     db.delete(b)
     _sync_summary(db, p)
@@ -641,6 +658,7 @@ async def run_copilot(
         allow_webscrape=payload.allow_webscrape,
     )
     if not payload.dry_run and cp_res.actions:
+        _invalidate_approval_if_needed(p)
         log_audit(
             db,
             user=user,

@@ -104,6 +104,9 @@ class RuntimeSettings(BaseModel):
     camoufox_timeout_seconds: int = int(os.getenv("CAMOUFOX_TIMEOUT_SECONDS", "75"))
     camoufox_headless: bool = os.getenv("CAMOUFOX_HEADLESS", "true").lower() == "true"
     camoufox_block_images: bool = os.getenv("CAMOUFOX_BLOCK_IMAGES", "true").lower() == "true"
+    bom_planner_mode: str = os.getenv("BOM_PLANNER_MODE", "hybrid")  # "hybrid" | "deterministic"
+    enable_llm_decision_audit: bool = os.getenv("ENABLE_LLM_DECISION_AUDIT", "true").lower() == "true"
+    bom_planner_max_retries: int = int(os.getenv("BOM_PLANNER_MAX_RETRIES", "1"))
 
 
 def load_settings() -> RuntimeSettings:
