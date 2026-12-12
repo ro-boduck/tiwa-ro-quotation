@@ -10,15 +10,16 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: [
-          "Helvetica",
-          "Helvetica Neue",
-          "Tahoma",
-          "Verdana",
-          "var(--font-roboto)",
+          "var(--font-inter)",
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "Segoe UI",
           "Roboto",
           "sans-serif",
         ],
-        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+        display: ["var(--font-display)", "var(--font-inter)", "sans-serif"],
+        mono: ["var(--font-mono)", "Fira Code", "ui-monospace", "monospace"],
       },
       colors: {
         background: "var(--background)",
