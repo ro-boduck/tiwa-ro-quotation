@@ -180,9 +180,6 @@ export function BomTableEditor({ project, categories, onProjectUpdated }: Props)
                   ) : (
                     <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   )}
-                  <span className="mono-num text-[12px] font-semibold text-[#3B3E95] w-6">
-                    {String(cat.order).padStart(2, "0")}
-                  </span>
                   <span className="font-semibold text-[14px] text-[#0F172A]">{cat.name}</span>
                   <span className="text-[12px] text-[#64748B] tabular-nums">({catItems.length})</span>
                 </button>
