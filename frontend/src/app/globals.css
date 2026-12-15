@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  --font-inter: "Inter";
+  --font-display: "Space Grotesk";
+  --font-mono: "JetBrains Mono";
   --brand-primary: #3B3E95;
   --brand-primary-hover: #2B2E73;
   --brand-primary-soft: #EEF2FF;
