@@ -91,8 +91,11 @@ def test_live_crawl_start_stream_and_state(monkeypatch):
             source_preference="auto",
             max_steps=None,
             on_event=None,
+            on_raw_frame=None,
             pause_event=None,
         ):
+            if on_raw_frame:
+                on_raw_frame(b"jpeg-raw-1", "https://supplier.example/ro", "Supplier RO")
             if on_event:
                 on_event({"event": "status", "status": "running", "step_num": 1})
                 on_event(
@@ -168,3 +171,8 @@ def test_live_crawl_start_stream_and_state(monkeypatch):
         assert st["frame_seq"] >= 1
         assert st["latest_frame_b64"] is not None
         assert st["result"]["candidates"][0]["title"] == "Pompa CNP CDMF 2-11"
+
+        mjpeg_res = client.get(f"/api/pricing/crawl/sessions/{sid}/mjpeg", headers=headers)
+        assert mjpeg_res.status_code == 200
+        assert "multipart/x-mixed-replace" in mjpeg_res.headers.get("content-type", "")
+        assert b"jpeg-raw-1" in mjpeg_res.content

@@ -26,6 +26,7 @@ class LiveCrawlSession:
     step_num: int = 0
     steps: list[CrawlTraceStep] = field(default_factory=list)
     latest_frame_b64: str | None = None
+    latest_frame_bytes: bytes | None = None
     frame_seq: int = 0
     cursor: dict[str, Any] | None = None
     result: MarketplaceSearchResponse | None = None
@@ -33,6 +34,7 @@ class LiveCrawlSession:
     created_at: float = field(default_factory=time.monotonic)
     updated_at: float = field(default_factory=time.monotonic)
     pause_event: asyncio.Event = field(default_factory=asyncio.Event)
+    frame_event: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task[Any] | None = None
     subscribers: list[asyncio.Queue[dict[str, Any]]] = field(default_factory=list)
 
@@ -99,6 +101,27 @@ class CrawlSessionManager:
                 q.put_nowait(msg)
             except asyncio.QueueFull:
                 pass
+
+    def publish_raw_frame(
+        self,
+        session_id: str,
+        raw_bytes: bytes,
+        current_url: str | None = None,
+        page_title: str | None = None,
+    ) -> None:
+        sess = self._sessions.get(session_id)
+        if not sess or not raw_bytes:
+            return
+        if raw_bytes == sess.latest_frame_bytes:
+            return
+        sess.latest_frame_bytes = raw_bytes
+        sess.frame_seq += 1
+        sess.updated_at = time.monotonic()
+        if current_url:
+            sess.current_url = current_url
+        if page_title:
+            sess.page_title = page_title
+        sess.frame_event.set()
 
     def publish_event(self, session_id: str, event: dict[str, Any]) -> None:
         sess = self._sessions.get(session_id)
@@ -190,6 +213,7 @@ class CrawlSessionManager:
                 if res.crawl_steps and not sess.steps:
                     sess.steps = list(res.crawl_steps)
             sess.status = "completed"
+            sess.frame_event.set()
             self._broadcast(
                 sess,
                 "complete",
@@ -201,6 +225,7 @@ class CrawlSessionManager:
         elif ev_type == "error":
             sess.status = str(event.get("status") or "error")
             sess.error = str(event.get("error") or "Crawl gagal")
+            sess.frame_event.set()
             self._broadcast(
                 sess,
                 "error",
@@ -257,6 +282,7 @@ class CrawlSessionManager:
         sess.status = "stopped"
         sess.updated_at = time.monotonic()
         sess.pause_event.set()
+        sess.frame_event.set()
         if sess.task and not sess.task.done():
             sess.task.cancel()
         self._broadcast(
@@ -270,6 +296,11 @@ class CrawlSessionManager:
         return True
 
     def to_state_dict(self, sess: LiveCrawlSession) -> dict[str, Any]:
+        frame_b64 = sess.latest_frame_b64
+        if not frame_b64 and sess.latest_frame_bytes:
+            import base64
+
+            frame_b64 = base64.b64encode(sess.latest_frame_bytes).decode("ascii")
         return {
             "session_id": sess.session_id,
             "status": sess.status,
@@ -280,7 +311,7 @@ class CrawlSessionManager:
             "max_steps": sess.max_steps,
             "steps": [s.model_dump() for s in sess.steps],
             "frame_seq": sess.frame_seq,
-            "latest_frame_b64": sess.latest_frame_b64,
+            "latest_frame_b64": frame_b64,
             "cursor": sess.cursor,
             "result": sess.result.model_dump() if sess.result else None,
             "error": sess.error,

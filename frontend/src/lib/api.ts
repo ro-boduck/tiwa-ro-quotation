@@ -263,6 +263,11 @@ export const api = {
     req<{ status: string }>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/stop`, {
       method: "POST",
     }),
+  crawlMjpegUrl: (sessionId: string): string => {
+    const token = getAuthToken();
+    const base = `/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/mjpeg`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
   streamCrawlSession: async (
     sessionId: string,
     onEvent: (ev: CrawlLiveEvent) => void,

@@ -381,13 +381,20 @@ async def _emit_live_event(
         pass
 
 
-async def _capture_live_frame(page: Any) -> str | None:
+async def _capture_live_frame_bytes(page: Any) -> bytes | None:
     try:
-        raw = await page.screenshot(type="jpeg", quality=48, full_page=False, animations="allow")
+        raw = await page.screenshot(type="jpeg", quality=42, full_page=False, animations="allow")
         if isinstance(raw, (bytes, bytearray)) and raw:
-            return base64.b64encode(bytes(raw)).decode("ascii")
+            return bytes(raw)
     except Exception:
         return None
+    return None
+
+
+async def _capture_live_frame(page: Any) -> str | None:
+    raw = await _capture_live_frame_bytes(page)
+    if raw:
+        return base64.b64encode(raw).decode("ascii")
     return None
 
 
@@ -631,6 +638,7 @@ async def run_camoufox_crawl_agent(
     source_preference: str = "auto",
     max_steps: int | None = None,
     on_event: Callable[[dict[str, Any]], Any] | None = None,
+    on_raw_frame: Callable[[bytes, str | None, str | None], Any] | None = None,
     pause_event: asyncio.Event | None = None,
 ) -> MarketplaceSearchResponse:
     """Launch Camoufox controlled directly by the configured LLM via a multi-step tool loop."""
@@ -732,27 +740,37 @@ async def run_camoufox_crawl_agent(
             screenshot_lock = asyncio.Lock()
 
             async def _frame_ticker() -> None:
-                last_frame_b64: str | None = None
+                target_interval = 1.0 / 24.0
+                last_raw_bytes: bytes | None = None
+                last_sse_emit = 0.0
                 while True:
-                    await asyncio.sleep(0.18)
-                    if screenshot_lock.locked():
-                        continue
-                    async with screenshot_lock:
-                        frame_b64 = await _capture_live_frame(page)
-                        if frame_b64 and frame_b64 != last_frame_b64:
-                            last_frame_b64 = frame_b64
-                            cur_u, cur_t = await _safe_page_meta(page)
-                            await _emit_live_event(
-                                on_event,
-                                {
-                                    "event": "frame",
-                                    "frame_b64": frame_b64,
-                                    "current_url": cur_u,
-                                    "page_title": cur_t,
-                                },
-                            )
+                    t0 = time.monotonic()
+                    if not screenshot_lock.locked():
+                        async with screenshot_lock:
+                            raw_bytes = await _capture_live_frame_bytes(page)
+                            if raw_bytes and raw_bytes != last_raw_bytes:
+                                last_raw_bytes = raw_bytes
+                                cur_u, cur_t = await _safe_page_meta(page)
+                                if on_raw_frame:
+                                    try:
+                                        on_raw_frame(raw_bytes, cur_u, cur_t)
+                                    except Exception:
+                                        pass
+                                if on_event and (t0 - last_sse_emit) >= 0.75:
+                                    last_sse_emit = t0
+                                    await _emit_live_event(
+                                        on_event,
+                                        {
+                                            "event": "frame",
+                                            "frame_b64": base64.b64encode(raw_bytes).decode("ascii"),
+                                            "current_url": cur_u,
+                                            "page_title": cur_t,
+                                        },
+                                    )
+                    elapsed = time.monotonic() - t0
+                    await asyncio.sleep(max(0.004, target_interval - elapsed))
 
-            ticker_task = asyncio.create_task(_frame_ticker()) if on_event else None
+            ticker_task = asyncio.create_task(_frame_ticker()) if (on_event or on_raw_frame) else None
             try:
                 for step_num in range(1, steps_limit + 1):
                     if pause_event is not None and not pause_event.is_set():

@@ -887,6 +887,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 frames={liveFrames}
                 steps={liveSteps}
                 cursor={liveCursor}
+                mjpegUrl={liveSessionId ? api.crawlMjpegUrl(liveSessionId) : null}
                 onPause={handlePauseLive}
                 onResume={handleResumeLive}
                 onStop={handleStopLive}

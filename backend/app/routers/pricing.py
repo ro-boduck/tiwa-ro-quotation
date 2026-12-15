@@ -102,6 +102,9 @@ async def _run_live_crawl_task(
     def _on_event(ev: dict) -> None:
         crawl_session_manager.publish_event(session_id, ev)
 
+    def _on_raw_frame(raw: bytes, cur_u: str | None, cur_t: str | None) -> None:
+        crawl_session_manager.publish_raw_frame(session_id, raw, cur_u, cur_t)
+
     db = SessionLocal()
     try:
         res = await run_camoufox_crawl_agent(
@@ -111,6 +114,7 @@ async def _run_live_crawl_task(
             source_preference=source_preference,
             max_steps=max_steps,
             on_event=_on_event,
+            on_raw_frame=_on_raw_frame,
             pause_event=sess.pause_event,
         )
         u = db.query(User).filter(User.id == user_id).first()
@@ -221,6 +225,49 @@ async def stream_live_crawl_session(
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/crawl/sessions/{session_id}/mjpeg")
+async def stream_live_crawl_mjpeg(
+    session_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    sess = _assert_session_access(crawl_session_manager.get_session(session_id), user)
+
+    async def _mjpeg_generator():
+        last_seq = -1
+        while True:
+            if await request.is_disconnected():
+                break
+            raw = sess.latest_frame_bytes
+            seq = sess.frame_seq
+            if raw and seq != last_seq:
+                last_seq = seq
+                header = (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    + f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii")
+                )
+                yield header + raw + b"\r\n"
+            if sess.status in ("completed", "error", "stopped") and seq == last_seq:
+                break
+            sess.frame_event.clear()
+            try:
+                await asyncio.wait_for(sess.frame_event.wait(), timeout=0.5)
+            except asyncio.TimeoutError:
+                if sess.status in ("completed", "error", "stopped"):
+                    break
+
+    return StreamingResponse(
+        _mjpeg_generator(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={
+            "Cache-Control": "no-cache, no-store, no-transform",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },

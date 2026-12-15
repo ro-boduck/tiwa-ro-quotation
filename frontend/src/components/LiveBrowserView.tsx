@@ -22,6 +22,7 @@ interface LiveBrowserViewProps {
   frames: LiveBrowserFrame[];
   steps: CrawlTraceStep[];
   cursor?: CrawlCursorState | null;
+  mjpegUrl?: string | null;
   onPause?: () => void;
   onResume?: () => void;
   onStop?: () => void;
@@ -47,6 +48,7 @@ export function LiveBrowserView({
   frames,
   steps,
   cursor,
+  mjpegUrl,
   onPause,
   onResume,
   onStop,
@@ -56,11 +58,18 @@ export function LiveBrowserView({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [focusedStep, setFocusedStep] = useState<number | null>(null);
   const [decodedFrameB64, setDecodedFrameB64] = useState<string | null>(null);
+  const [mjpegFailed, setMjpegFailed] = useState(false);
 
   const isActive = status === "queued" || status === "running" || status === "paused";
   const latestIdx = frames.length > 0 ? frames.length - 1 : -1;
   const activeIdx = selectedIdx === null ? latestIdx : Math.min(selectedIdx, latestIdx);
   const activeFrame = activeIdx >= 0 ? frames[activeIdx] : null;
+  const isViewingLatest = selectedIdx === null || activeIdx === latestIdx;
+  const useMjpeg = Boolean(mjpegUrl && !mjpegFailed && status === "running" && isViewingLatest);
+
+  useEffect(() => {
+    setMjpegFailed(false);
+  }, [mjpegUrl]);
 
   useEffect(() => {
     const targetB64 = activeFrame?.frameB64 ?? null;
@@ -119,10 +128,18 @@ export function LiveBrowserView({
   };
 
   const visibleFrameB64 = decodedFrameB64 || activeFrame?.frameB64 || null;
+  const hasViewportImage = useMjpeg || Boolean(visibleFrameB64);
 
   const renderViewport = (isModal = false) => (
     <div className="relative w-full aspect-video bg-[#0F172A] overflow-hidden flex items-center justify-center">
-      {visibleFrameB64 ? (
+      {useMjpeg ? (
+        <img
+          src={mjpegUrl || ""}
+          alt={displayTitle}
+          onError={() => setMjpegFailed(true)}
+          className="w-full h-full object-contain bg-white select-none"
+        />
+      ) : visibleFrameB64 ? (
         <img
           src={`data:image/jpeg;base64,${visibleFrameB64}`}
           alt={displayTitle}
@@ -146,7 +163,7 @@ export function LiveBrowserView({
         </div>
       )}
 
-      {isActive && visibleFrameB64 && cursor && (
+      {isActive && hasViewportImage && cursor && (
         <div
           aria-hidden="true"
           style={{ left: `${cursor.x_pct}%`, top: `${cursor.y_pct}%` }}
