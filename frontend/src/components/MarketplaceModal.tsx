@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Bot, CheckCircle2, ExternalLink, Loader2, Search, X } from "lucide-react";
 import { api, formatRp } from "@/lib/api";
 import { CrawlSessionStatus, CrawlTraceStep, MarketplaceSearchResponse, ProjectBomItem } from "@/lib/types";
-import { LiveBrowserView } from "@/components/LiveBrowserView";
+import { LiveBrowserFrame, LiveBrowserView } from "@/components/LiveBrowserView";
 
 interface Props {
   bomItem: ProjectBomItem;
@@ -30,10 +30,21 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
   const [liveTitle, setLiveTitle] = useState<string | null>(null);
   const [liveStepNum, setLiveStepNum] = useState<number>(0);
   const [liveMaxSteps, setLiveMaxSteps] = useState<number>(6);
-  const [liveFrameB64, setLiveFrameB64] = useState<string | null>(null);
+  const [liveFrames, setLiveFrames] = useState<LiveBrowserFrame[]>([]);
   const [liveSteps, setLiveSteps] = useState<CrawlTraceStep[]>([]);
   const [controlBusy, setControlBusy] = useState<boolean>(false);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const frameIdRef = useRef<number>(0);
+
+  const appendLiveFrame = (frameB64: string, url: string | null, title: string | null, stepNum: number) => {
+    setLiveFrames((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.frameB64 === frameB64) return prev;
+      frameIdRef.current += 1;
+      const next = [...prev, { id: frameIdRef.current, frameB64, url, title, stepNum }];
+      return next.length > 20 ? next.slice(next.length - 20) : next;
+    });
+  };
 
   const handleClose = () => {
     streamAbortRef.current?.abort();
@@ -90,7 +101,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     setLiveTitle(null);
     setLiveStepNum(0);
     setLiveMaxSteps(6);
-    setLiveFrameB64(null);
+    setLiveFrames([]);
     setLiveSteps([]);
 
     try {
@@ -113,7 +124,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             setLiveTitle(s.page_title);
             setLiveStepNum(s.step_num);
             setLiveMaxSteps(s.max_steps);
-            if (s.latest_frame_b64) setLiveFrameB64(s.latest_frame_b64);
+            if (s.latest_frame_b64) appendLiveFrame(s.latest_frame_b64, s.current_url, s.page_title, s.step_num);
             if (s.steps) setLiveSteps(s.steps);
             if (s.result) setResult(s.result);
           } else if (ev.event === "status") {
@@ -123,7 +134,14 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             if (ev.data.step_num !== undefined) setLiveStepNum(ev.data.step_num);
             if (ev.data.max_steps !== undefined) setLiveMaxSteps(ev.data.max_steps);
           } else if (ev.event === "frame") {
-            if (ev.data.frame_b64) setLiveFrameB64(ev.data.frame_b64);
+            if (ev.data.frame_b64) {
+              appendLiveFrame(
+                ev.data.frame_b64,
+                ev.data.current_url ?? null,
+                ev.data.page_title ?? null,
+                liveStepNum
+              );
+            }
             if (ev.data.current_url) setLiveUrl(ev.data.current_url);
             if (ev.data.page_title) setLiveTitle(ev.data.page_title);
           } else if (ev.event === "step") {
@@ -225,7 +243,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     >
       <div
         className={`bg-white border border-[#E2E8F0] rounded-[12px] w-full max-h-[90vh] flex flex-col overflow-hidden text-[#0F172A] transition-all ${
-          crawling || liveFrameB64 ? "max-w-4xl" : "max-w-3xl"
+          crawling || liveFrames.length > 0 ? "max-w-4xl" : "max-w-3xl"
         }`}
       >
         <div className="px-6 py-4 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4">
@@ -341,7 +359,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
               pageTitle={liveTitle}
               stepNum={liveStepNum}
               maxSteps={liveMaxSteps}
-              frameB64={liveFrameB64}
+              frames={liveFrames}
               steps={liveSteps}
               onPause={handlePauseLive}
               onResume={handleResumeLive}
@@ -350,10 +368,10 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             />
           )}
 
-          {!crawling && liveFrameB64 && (
+          {!crawling && liveFrames.length > 0 && (
             <details className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[12px]">
               <summary className="cursor-pointer font-semibold text-[#0F172A]">
-                Tampilan Browser Terakhir ({liveUrl || "Camoufox"})
+                Remote browser ({liveFrames.length} frame · {liveUrl || "Camoufox"})
               </summary>
               <div className="mt-2.5">
                 <LiveBrowserView
@@ -362,7 +380,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                   pageTitle={liveTitle}
                   stepNum={liveStepNum}
                   maxSteps={liveMaxSteps}
-                  frameB64={liveFrameB64}
+                  frames={liveFrames}
                   steps={liveSteps}
                 />
               </div>
