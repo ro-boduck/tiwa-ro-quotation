@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Lock, Maximize2, Pause, Play, Square, X } from "lucide-react";
-import { CrawlSessionStatus, CrawlTraceStep } from "@/lib/types";
+import { CrawlCursorState, CrawlSessionStatus, CrawlTraceStep } from "@/lib/types";
 import LiquidWaveSpinner from "@/components/ui/spinner-10";
 
 export interface LiveBrowserFrame {
@@ -21,6 +21,7 @@ interface LiveBrowserViewProps {
   maxSteps: number;
   frames: LiveBrowserFrame[];
   steps: CrawlTraceStep[];
+  cursor?: CrawlCursorState | null;
   onPause?: () => void;
   onResume?: () => void;
   onStop?: () => void;
@@ -45,6 +46,7 @@ export function LiveBrowserView({
   maxSteps,
   frames,
   steps,
+  cursor,
   onPause,
   onResume,
   onStop,
@@ -141,6 +143,33 @@ export function LiveBrowserView({
       {status === "paused" && activeFrame && (
         <div className="absolute inset-0 bg-[#0F172A]/60 flex items-center justify-center text-white text-[13px] font-semibold">
           Sesi browser dijeda — klik Lanjut untuk meneruskan
+        </div>
+      )}
+
+      {isActive && visibleFrameB64 && cursor && (
+        <div
+          aria-hidden="true"
+          style={{ left: `${cursor.x_pct}%`, top: `${cursor.y_pct}%` }}
+          className="absolute z-20 pointer-events-none transition-[left,top] duration-300 ease-out select-none"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            className="-translate-x-1 -translate-y-1 drop-shadow-[0_2px_4px_rgba(15,23,42,0.35)]"
+            fill="#0EA5E9"
+            stroke="#0284C7"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          >
+            <path d="M4 3l7.2 17.5 2.4-6.4 6.4-2.4L4 3z" />
+          </svg>
+          <div className="ml-3 -mt-0.5 px-3 py-1.5 rounded-[14px] rounded-tl-[4px] bg-[#E0F2FE]/95 border border-[#BAE6FD] shadow-[0_6px_18px_rgba(15,23,42,0.18)] backdrop-blur-sm max-w-[220px]">
+            <div className="text-[10.5px] font-medium text-[#0284C7] leading-tight">@Camoufox</div>
+            <div className="text-[11.5px] font-semibold text-[#0369A1] leading-snug truncate">
+              {cursor.label}
+            </div>
+          </div>
         </div>
       )}
 

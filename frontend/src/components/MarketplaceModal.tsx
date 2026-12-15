@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api, formatRp } from "@/lib/api";
 import {
+  CrawlCursorState,
   CrawlSessionStatus,
   CrawlTraceStep,
   MarketplaceSearchResponse,
@@ -59,6 +60,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
   const [liveMaxSteps, setLiveMaxSteps] = useState<number>(6);
   const [liveFrames, setLiveFrames] = useState<LiveBrowserFrame[]>([]);
   const [liveSteps, setLiveSteps] = useState<CrawlTraceStep[]>([]);
+  const [liveCursor, setLiveCursor] = useState<CrawlCursorState | null>(null);
   const [controlBusy, setControlBusy] = useState<boolean>(false);
   const streamAbortRef = useRef<AbortController | null>(null);
   const frameIdRef = useRef<number>(0);
@@ -154,6 +156,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     setLiveMaxSteps(6);
     setLiveFrames([]);
     setLiveSteps([]);
+    setLiveCursor(null);
 
     try {
       const started = await api.startCamoufoxCrawl({
@@ -177,10 +180,13 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
             setLiveMaxSteps(s.max_steps);
             if (s.latest_frame_b64) appendLiveFrame(s.latest_frame_b64, s.current_url, s.page_title, s.step_num);
             if (s.steps) setLiveSteps(s.steps);
+            if (s.cursor !== undefined) setLiveCursor(s.cursor ?? null);
             if (s.result) {
               setResult(s.result);
               pickDefaultSelection(s.result);
             }
+          } else if (ev.event === "cursor") {
+            setLiveCursor(ev.data);
           } else if (ev.event === "status") {
             setLiveStatus(ev.data.status);
             if (ev.data.current_url !== undefined) setLiveUrl(ev.data.current_url ?? null);
@@ -880,6 +886,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 maxSteps={liveMaxSteps}
                 frames={liveFrames}
                 steps={liveSteps}
+                cursor={liveCursor}
                 onPause={handlePauseLive}
                 onResume={handleResumeLive}
                 onStop={handleStopLive}

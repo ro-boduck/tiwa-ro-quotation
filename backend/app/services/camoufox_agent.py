@@ -464,11 +464,48 @@ Pilih TEPAT SATU aksi JSON berikutnya:
 }}"""
 
 
+async def _emit_locator_cursor(
+    page: Any,
+    locator: Any | None,
+    on_event: Callable[[dict[str, Any]], Any] | None,
+    *,
+    label: str,
+    action: str,
+    fallback_x: float = 50.0,
+    fallback_y: float = 45.0,
+) -> None:
+    if not on_event:
+        return
+    x_pct, y_pct = fallback_x, fallback_y
+    if locator is not None:
+        try:
+            box = await locator.bounding_box()
+            vp = getattr(page, "viewport_size", None) or {"width": 1280, "height": 720}
+            vw = max(float(vp.get("width") or 1280), 1.0)
+            vh = max(float(vp.get("height") or 720), 1.0)
+            if box and box.get("width") and box.get("height"):
+                x_pct = min(max(((float(box["x"]) + float(box["width"]) / 2.0) / vw) * 100.0, 6.0), 88.0)
+                y_pct = min(max(((float(box["y"]) + float(box["height"]) / 2.0) / vh) * 100.0, 8.0), 88.0)
+        except Exception:
+            pass
+    await _emit_live_event(
+        on_event,
+        {
+            "event": "cursor",
+            "x_pct": round(x_pct, 1),
+            "y_pct": round(y_pct, 1),
+            "label": label[:72],
+            "action": action,
+        },
+    )
+
+
 async def _execute_browser_action(
     page: Any,
     decision: dict[str, Any],
     snapshot: dict[str, Any] | None,
-) -> tuple[str, str, str, bytes | None]:
+    on_event: Callable[[dict[str, Any]], Any] | None = None,
+) -> tuple[str, str, str, str, bytes | None]:
     """Execute one LLM-requested browser action safely on Playwright/Camoufox Page."""
     action = str(decision.get("action") or "").strip().lower()
     if action == "web_search":
@@ -476,6 +513,9 @@ async def _execute_browser_action(
         hint = str(decision.get("source_hint") or "general").strip().lower()
         target_url = _build_search_url(q, hint)
         _validate_public_http_url(target_url, resolve_dns=True)
+        await _emit_locator_cursor(
+            page, None, on_event, label=f"Mencari '{q[:28]}'...", action=action, fallback_x=46.0, fallback_y=18.0
+        )
         await page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
         try:
             await page.wait_for_load_state("load", timeout=5000)
@@ -487,6 +527,9 @@ async def _execute_browser_action(
     if action == "navigate":
         raw_url = str(decision.get("url") or "").strip()
         clean_url = _validate_public_http_url(raw_url, resolve_dns=True)
+        await _emit_locator_cursor(
+            page, None, on_event, label="Membuka halaman target...", action=action, fallback_x=42.0, fallback_y=16.0
+        )
         await page.goto(clean_url, wait_until="domcontentloaded", timeout=20000)
         try:
             await page.wait_for_load_state("load", timeout=5000)
@@ -514,6 +557,9 @@ async def _execute_browser_action(
                     continue
         if locator is None:
             locator = page.locator("input").first
+        await _emit_locator_cursor(
+            page, locator, on_event, label=f"Mengetik '{value[:26]}'", action=action, fallback_x=45.0, fallback_y=20.0
+        )
         await locator.fill(value, timeout=8000)
         await locator.press("Enter", timeout=8000)
         await asyncio.sleep(1.2)
@@ -523,6 +569,9 @@ async def _execute_browser_action(
         target = str(decision.get("selector_or_hint") or "").strip()
         if target.startswith("http"):
             clean_url = _validate_public_http_url(target, resolve_dns=True)
+            await _emit_locator_cursor(
+                page, None, on_event, label="Membuka tautan...", action=action, fallback_x=38.0, fallback_y=48.0
+            )
             await page.goto(clean_url, wait_until="domcontentloaded", timeout=20000)
             await asyncio.sleep(1.0)
             return action, clean_url, "OK", "Membuka tautan target", None
@@ -534,21 +583,40 @@ async def _execute_browser_action(
                 break
         if matched_href and matched_href.startswith("http"):
             clean_url = _validate_public_http_url(matched_href, resolve_dns=True)
+            await _emit_locator_cursor(
+                page, None, on_event, label=f"Klik '{target[:26]}'", action=action, fallback_x=42.0, fallback_y=52.0
+            )
             await page.goto(clean_url, wait_until="domcontentloaded", timeout=20000)
             await asyncio.sleep(1.0)
             return action, clean_url, "OK", f"Klik tautan '{target[:40]}'", None
-        await page.get_by_text(target, exact=False).first.click(timeout=8000)
+        loc = page.get_by_text(target, exact=False).first
+        await _emit_locator_cursor(
+            page, loc, on_event, label=f"Klik '{target[:26]}'", action=action, fallback_x=48.0, fallback_y=50.0
+        )
+        await loc.click(timeout=8000)
         await asyncio.sleep(1.0)
         return action, target[:80], "OK", "Klik elemen berhasil", None
 
     if action == "scroll":
         direction = str(decision.get("direction") or "down").lower()
         delta = -900 if direction == "up" else 900
+        await _emit_locator_cursor(
+            page,
+            None,
+            on_event,
+            label="Scroll ke atas..." if direction == "up" else "Scroll melihat harga...",
+            action=action,
+            fallback_x=52.0,
+            fallback_y=28.0 if direction == "up" else 72.0,
+        )
         await page.mouse.wheel(0, delta)
         await asyncio.sleep(0.8)
         return action, direction, "OK", f"Scroll {direction}", None
 
     if action == "inspect_screenshot":
+        await _emit_locator_cursor(
+            page, None, on_event, label="Memeriksa tampilan...", action=action, fallback_x=50.0, fallback_y=45.0
+        )
         png = await page.screenshot(type="png", full_page=False)
         return action, str(getattr(page, "url", "") or "page"), "OK", "Screenshot dikirim ke Vision LLM", png
 
@@ -714,6 +782,16 @@ async def run_camoufox_crawl_agent(
                         on_event,
                         {"event": "status", "status": "running", "step_num": step_num},
                     )
+                    await _emit_live_event(
+                        on_event,
+                        {
+                            "event": "cursor",
+                            "x_pct": 50.0,
+                            "y_pct": 44.0,
+                            "label": "Menganalisis halaman..." if current_snapshot else "Menyiapkan pencarian...",
+                            "action": "thinking",
+                        },
+                    )
                     prompt = _format_step_prompt(
                         query=query,
                         specs_context=specs_context,
@@ -767,7 +845,7 @@ async def run_camoufox_crawl_agent(
 
                     try:
                         act_name, target_lbl, st_code, detail_txt, shot_bytes = await _execute_browser_action(
-                            page, decision, current_snapshot
+                            page, decision, current_snapshot, on_event=on_event
                         )
                         if shot_bytes:
                             pending_screenshot = shot_bytes

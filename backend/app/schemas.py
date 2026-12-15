@@ -376,6 +376,7 @@ class CrawlSessionStateResponse(BaseModel):
     steps: list[CrawlTraceStep] = Field(default_factory=list)
     frame_seq: int = 0
     latest_frame_b64: str | None = None
+    cursor: dict[str, Any] | None = None
     result: MarketplaceSearchResponse | None = None
     error: str | None = None
 

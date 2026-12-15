@@ -234,6 +234,13 @@ export interface CrawlSessionStartResponse {
   status: CrawlSessionStatus | string;
 }
 
+export interface CrawlCursorState {
+  x_pct: number;
+  y_pct: number;
+  label: string;
+  action?: string;
+}
+
 export interface CrawlSessionState {
   session_id: string;
   status: CrawlSessionStatus | string;
@@ -245,6 +252,7 @@ export interface CrawlSessionState {
   steps: CrawlTraceStep[];
   frame_seq: number;
   latest_frame_b64: string | null;
+  cursor?: CrawlCursorState | null;
   result: MarketplaceSearchResponse | null;
   error: string | null;
 }
@@ -279,6 +287,10 @@ export type CrawlLiveEvent =
         current_url?: string | null;
         page_title?: string | null;
       };
+    }
+  | {
+      event: "cursor";
+      data: CrawlCursorState;
     }
   | {
       event: "complete";

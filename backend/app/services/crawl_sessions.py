@@ -27,6 +27,7 @@ class LiveCrawlSession:
     steps: list[CrawlTraceStep] = field(default_factory=list)
     latest_frame_b64: str | None = None
     frame_seq: int = 0
+    cursor: dict[str, Any] | None = None
     result: MarketplaceSearchResponse | None = None
     error: str | None = None
     created_at: float = field(default_factory=time.monotonic)
@@ -148,6 +149,15 @@ class CrawlSessionManager:
                     "page_title": sess.page_title,
                 },
             )
+        elif ev_type == "cursor":
+            cursor_data = {
+                "x_pct": float(event.get("x_pct") if event.get("x_pct") is not None else 50.0),
+                "y_pct": float(event.get("y_pct") if event.get("y_pct") is not None else 45.0),
+                "label": str(event.get("label") or "Menganalisis halaman...")[:80],
+                "action": str(event.get("action") or "idle"),
+            }
+            sess.cursor = cursor_data
+            self._broadcast(sess, "cursor", cursor_data)
         elif ev_type == "step":
             step_obj = event.get("step")
             if isinstance(step_obj, CrawlTraceStep):
@@ -271,6 +281,7 @@ class CrawlSessionManager:
             "steps": [s.model_dump() for s in sess.steps],
             "frame_seq": sess.frame_seq,
             "latest_frame_b64": sess.latest_frame_b64,
+            "cursor": sess.cursor,
             "result": sess.result.model_dump() if sess.result else None,
             "error": sess.error,
         }
