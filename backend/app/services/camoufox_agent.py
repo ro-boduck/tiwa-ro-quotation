@@ -383,7 +383,7 @@ async def _emit_live_event(
 
 async def _capture_live_frame(page: Any) -> str | None:
     try:
-        raw = await page.screenshot(type="jpeg", quality=60, full_page=False)
+        raw = await page.screenshot(type="jpeg", quality=48, full_page=False, animations="allow")
         if isinstance(raw, (bytes, bytearray)) and raw:
             return base64.b64encode(bytes(raw)).decode("ascii")
     except Exception:
@@ -664,13 +664,15 @@ async def run_camoufox_crawl_agent(
             screenshot_lock = asyncio.Lock()
 
             async def _frame_ticker() -> None:
+                last_frame_b64: str | None = None
                 while True:
-                    await asyncio.sleep(0.9)
+                    await asyncio.sleep(0.18)
                     if screenshot_lock.locked():
                         continue
                     async with screenshot_lock:
                         frame_b64 = await _capture_live_frame(page)
-                        if frame_b64:
+                        if frame_b64 and frame_b64 != last_frame_b64:
+                            last_frame_b64 = frame_b64
                             cur_u, cur_t = await _safe_page_meta(page)
                             await _emit_live_event(
                                 on_event,

@@ -128,9 +128,12 @@ class CrawlSessionManager:
             )
         elif ev_type == "frame":
             frame_b64 = event.get("frame_b64")
-            if isinstance(frame_b64, str) and frame_b64:
-                sess.latest_frame_b64 = frame_b64
-                sess.frame_seq += 1
+            if not isinstance(frame_b64, str) or not frame_b64:
+                return
+            if frame_b64 == sess.latest_frame_b64:
+                return
+            sess.latest_frame_b64 = frame_b64
+            sess.frame_seq += 1
             if "current_url" in event and event.get("current_url"):
                 sess.current_url = str(event["current_url"])
             if "page_title" in event and event.get("page_title"):

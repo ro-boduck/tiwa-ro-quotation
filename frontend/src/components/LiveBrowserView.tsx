@@ -53,11 +53,35 @@ export function LiveBrowserView({
   const [expanded, setExpanded] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [focusedStep, setFocusedStep] = useState<number | null>(null);
+  const [decodedFrameB64, setDecodedFrameB64] = useState<string | null>(null);
 
   const isActive = status === "queued" || status === "running" || status === "paused";
   const latestIdx = frames.length > 0 ? frames.length - 1 : -1;
   const activeIdx = selectedIdx === null ? latestIdx : Math.min(selectedIdx, latestIdx);
   const activeFrame = activeIdx >= 0 ? frames[activeIdx] : null;
+
+  useEffect(() => {
+    const targetB64 = activeFrame?.frameB64 ?? null;
+    if (!targetB64) {
+      setDecodedFrameB64(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${targetB64}`;
+    const commit = () => {
+      if (!cancelled) setDecodedFrameB64(targetB64);
+    };
+    if (typeof img.decode === "function") {
+      img.decode().then(commit).catch(commit);
+    } else {
+      img.onload = commit;
+      img.onerror = commit;
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFrame?.frameB64]);
 
   const displayUrl = activeFrame?.url || currentUrl || "Menunggu sesi browser Camoufox...";
   const displayTitle = activeFrame?.title || pageTitle || "Live Browser";
@@ -92,11 +116,13 @@ export function LiveBrowserView({
     setSelectedIdx(next >= latestIdx ? null : next);
   };
 
+  const visibleFrameB64 = decodedFrameB64 || activeFrame?.frameB64 || null;
+
   const renderViewport = (isModal = false) => (
     <div className="relative w-full aspect-video bg-[#0F172A] overflow-hidden flex items-center justify-center">
-      {activeFrame ? (
+      {visibleFrameB64 ? (
         <img
-          src={`data:image/jpeg;base64,${activeFrame.frameB64}`}
+          src={`data:image/jpeg;base64,${visibleFrameB64}`}
           alt={displayTitle}
           className={`w-full h-full object-contain bg-white select-none transition-opacity duration-150 ${
             status === "paused" ? "opacity-45" : "opacity-100"

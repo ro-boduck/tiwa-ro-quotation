@@ -335,7 +335,7 @@ export const api = {
 
     // Automatic polling fallback if SSE closed early or was buffered
     while (!terminalReached && !signal?.aborted) {
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 250));
       if (signal?.aborted) break;
       const snap = await api.getCrawlSession(sessionId);
       onEvent({ event: "snapshot", data: snap });
