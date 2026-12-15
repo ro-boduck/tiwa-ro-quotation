@@ -7,6 +7,9 @@ import {
   ConsistencyReport,
   CoPilotDiffItem,
   CrawlTraceStep,
+  CrawlLiveEvent,
+  CrawlSessionStartResponse,
+  CrawlSessionState,
   ExtractDocumentsResponse,
   MarketplaceSearchResponse,
   MasterItem,
@@ -235,6 +238,119 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  startCamoufoxCrawl: (payload: {
+    query: string;
+    bom_item_id?: number;
+    specs_context?: string;
+    source_preference?: "auto" | "marketplace" | "general";
+    max_steps?: number;
+  }) =>
+    req<CrawlSessionStartResponse>("/api/pricing/crawl/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getCrawlSession: (sessionId: string) =>
+    req<CrawlSessionState>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}`),
+  pauseCrawlSession: (sessionId: string) =>
+    req<{ status: string }>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/pause`, {
+      method: "POST",
+    }),
+  resumeCrawlSession: (sessionId: string) =>
+    req<{ status: string }>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/resume`, {
+      method: "POST",
+    }),
+  stopCrawlSession: (sessionId: string) =>
+    req<{ status: string }>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/stop`, {
+      method: "POST",
+    }),
+  streamCrawlSession: async (
+    sessionId: string,
+    onEvent: (ev: CrawlLiveEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> => {
+    const token = getAuthToken();
+    let terminalReached = false;
+
+    const handleParsed = (evName: string, rawData: string) => {
+      if (!rawData) return;
+      try {
+        const data = JSON.parse(rawData);
+        if (evName === "complete" || evName === "error") {
+          terminalReached = true;
+        }
+        onEvent({ event: evName, data } as CrawlLiveEvent);
+      } catch {
+        // ignore malformed SSE chunk
+      }
+    };
+
+    try {
+      const res = await fetch(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/stream`, {
+        headers: {
+          Accept: "text/event-stream",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        cache: "no-store",
+        signal,
+      });
+      if (!res.ok) {
+        if (res.status === 401 && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("tiwa-auth-required"));
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      if (res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || "";
+          for (const block of blocks) {
+            if (!block.trim() || block.startsWith(":")) continue;
+            let evName = "message";
+            const dataLines: string[] = [];
+            for (const line of block.split(/\r?\n/)) {
+              if (line.startsWith("event:")) {
+                evName = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trimStart());
+              }
+            }
+            if (dataLines.length > 0) {
+              handleParsed(evName, dataLines.join("\n"));
+            }
+          }
+          if (terminalReached) break;
+        }
+      }
+    } catch (err) {
+      if (signal?.aborted) return;
+      // Fall through to polling fallback if SSE failed before completion
+      if (err instanceof Error && err.message === "HTTP 401") throw err;
+    }
+
+    // Automatic polling fallback if SSE closed early or was buffered
+    while (!terminalReached && !signal?.aborted) {
+      await new Promise((r) => setTimeout(r, 900));
+      if (signal?.aborted) break;
+      const snap = await api.getCrawlSession(sessionId);
+      onEvent({ event: "snapshot", data: snap });
+      if (snap.status === "completed") {
+        onEvent({ event: "complete", data: { status: "completed", result: snap.result } });
+        terminalReached = true;
+      } else if (snap.status === "error" || snap.status === "stopped") {
+        onEvent({
+          event: "error",
+          data: { status: snap.status, error: snap.error || "Sesi dihentikan." },
+        });
+        terminalReached = true;
+      }
+    }
+  },
   applyCandidate: (payload: Record<string, unknown>) =>
     req<{ status: string; summary: Project["summary_json"] }>("/api/pricing/apply-candidate", {
       method: "POST",

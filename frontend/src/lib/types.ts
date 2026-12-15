@@ -221,6 +221,80 @@ export interface MarketplaceSearchResponse {
   blocked_domains?: string[];
 }
 
+export type CrawlSessionStatus =
+  | "queued"
+  | "running"
+  | "paused"
+  | "completed"
+  | "error"
+  | "stopped";
+
+export interface CrawlSessionStartResponse {
+  session_id: string;
+  status: CrawlSessionStatus | string;
+}
+
+export interface CrawlSessionState {
+  session_id: string;
+  status: CrawlSessionStatus | string;
+  query: string;
+  current_url: string | null;
+  page_title: string | null;
+  step_num: number;
+  max_steps: number;
+  steps: CrawlTraceStep[];
+  frame_seq: number;
+  latest_frame_b64: string | null;
+  result: MarketplaceSearchResponse | null;
+  error: string | null;
+}
+
+export type CrawlLiveEvent =
+  | { event: "snapshot"; data: CrawlSessionState }
+  | {
+      event: "status";
+      data: {
+        status: CrawlSessionStatus | string;
+        current_url?: string | null;
+        page_title?: string | null;
+        step_num?: number;
+        max_steps?: number;
+      };
+    }
+  | {
+      event: "frame";
+      data: {
+        frame_seq: number;
+        frame_b64: string | null;
+        current_url?: string | null;
+        page_title?: string | null;
+      };
+    }
+  | {
+      event: "step";
+      data: {
+        step: CrawlTraceStep;
+        step_num?: number;
+        max_steps?: number;
+        current_url?: string | null;
+        page_title?: string | null;
+      };
+    }
+  | {
+      event: "complete";
+      data: {
+        status: "completed";
+        result: MarketplaceSearchResponse | null;
+      };
+    }
+  | {
+      event: "error";
+      data: {
+        status: string;
+        error: string;
+      };
+    };
+
 export interface SettingsData {
   llm_provider: string;
   gemini_model: string;

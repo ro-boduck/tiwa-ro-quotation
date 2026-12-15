@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Bot, CheckCircle2, ExternalLink, Loader2, Search, X } from "lucide-react";
 import { api, formatRp } from "@/lib/api";
-import { MarketplaceSearchResponse, ProjectBomItem } from "@/lib/types";
-import LiquidWaveSpinner from "@/components/ui/spinner-10";
+import { CrawlSessionStatus, CrawlTraceStep, MarketplaceSearchResponse, ProjectBomItem } from "@/lib/types";
+import { LiveBrowserView } from "@/components/LiveBrowserView";
 
 interface Props {
   bomItem: ProjectBomItem;
@@ -24,14 +24,39 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     bomItem.unit_cost > 0 ? String(bomItem.unit_cost) : ""
   );
   const [error, setError] = useState<string | null>(null);
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<CrawlSessionStatus | string>("queued");
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [liveTitle, setLiveTitle] = useState<string | null>(null);
+  const [liveStepNum, setLiveStepNum] = useState<number>(0);
+  const [liveMaxSteps, setLiveMaxSteps] = useState<number>(6);
+  const [liveFrameB64, setLiveFrameB64] = useState<string | null>(null);
+  const [liveSteps, setLiveSteps] = useState<CrawlTraceStep[]>([]);
+  const [controlBusy, setControlBusy] = useState<boolean>(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
+
+  const handleClose = () => {
+    streamAbortRef.current?.abort();
+    if (liveSessionId && crawling) {
+      api.stopCrawlSession(liveSessionId).catch(() => {});
+    }
+    onClose();
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveSessionId, crawling]);
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
 
   const runSearch = async (relax = relaxQuery) => {
     setLoading(true);
@@ -52,22 +77,112 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
   };
 
   const runCamoufoxCrawl = async () => {
+    streamAbortRef.current?.abort();
+    const ac = new AbortController();
+    streamAbortRef.current = ac;
+
     setLoading(true);
     setCrawling(true);
     setError(null);
+    setLiveSessionId(null);
+    setLiveStatus("queued");
+    setLiveUrl(null);
+    setLiveTitle(null);
+    setLiveStepNum(0);
+    setLiveMaxSteps(6);
+    setLiveFrameB64(null);
+    setLiveSteps([]);
+
     try {
-      const data = await api.crawlMarketplace({
+      const started = await api.startCamoufoxCrawl({
         query,
         bom_item_id: bomItem.id,
         specs_context: bomItem.specs_note || bomItem.category_name,
         source_preference: "auto",
       });
-      setResult(data);
+      setLiveSessionId(started.session_id);
+      setLiveStatus(started.status);
+
+      await api.streamCrawlSession(
+        started.session_id,
+        (ev) => {
+          if (ev.event === "snapshot") {
+            const s = ev.data;
+            setLiveStatus(s.status);
+            setLiveUrl(s.current_url);
+            setLiveTitle(s.page_title);
+            setLiveStepNum(s.step_num);
+            setLiveMaxSteps(s.max_steps);
+            if (s.latest_frame_b64) setLiveFrameB64(s.latest_frame_b64);
+            if (s.steps) setLiveSteps(s.steps);
+            if (s.result) setResult(s.result);
+          } else if (ev.event === "status") {
+            setLiveStatus(ev.data.status);
+            if (ev.data.current_url !== undefined) setLiveUrl(ev.data.current_url ?? null);
+            if (ev.data.page_title !== undefined) setLiveTitle(ev.data.page_title ?? null);
+            if (ev.data.step_num !== undefined) setLiveStepNum(ev.data.step_num);
+            if (ev.data.max_steps !== undefined) setLiveMaxSteps(ev.data.max_steps);
+          } else if (ev.event === "frame") {
+            if (ev.data.frame_b64) setLiveFrameB64(ev.data.frame_b64);
+            if (ev.data.current_url) setLiveUrl(ev.data.current_url);
+            if (ev.data.page_title) setLiveTitle(ev.data.page_title);
+          } else if (ev.event === "step") {
+            if (ev.data.step_num !== undefined) setLiveStepNum(ev.data.step_num);
+            if (ev.data.current_url) setLiveUrl(ev.data.current_url);
+            if (ev.data.page_title) setLiveTitle(ev.data.page_title);
+            setLiveSteps((prev) => {
+              const exists = prev.some((p) => p.step === ev.data.step.step && p.action === ev.data.step.action);
+              return exists ? prev : [...prev, ev.data.step];
+            });
+          } else if (ev.event === "complete") {
+            setLiveStatus("completed");
+            if (ev.data.result) setResult(ev.data.result);
+          } else if (ev.event === "error") {
+            setLiveStatus(ev.data.status || "error");
+            if (ev.data.status !== "stopped") {
+              setError(ev.data.error || "Gagal menjalankan AI Webscrape Camoufox");
+            }
+          }
+        },
+        ac.signal
+      );
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Gagal menjalankan AI Webscrape Camoufox");
+      if (!ac.signal.aborted) {
+        setError(e instanceof Error ? e.message : "Gagal menjalankan AI Webscrape Camoufox");
+      }
     } finally {
       setLoading(false);
       setCrawling(false);
+    }
+  };
+
+  const handlePauseLive = async () => {
+    if (!liveSessionId) return;
+    setControlBusy(true);
+    try {
+      await api.pauseCrawlSession(liveSessionId);
+    } finally {
+      setControlBusy(false);
+    }
+  };
+
+  const handleResumeLive = async () => {
+    if (!liveSessionId) return;
+    setControlBusy(true);
+    try {
+      await api.resumeCrawlSession(liveSessionId);
+    } finally {
+      setControlBusy(false);
+    }
+  };
+
+  const handleStopLive = async () => {
+    if (!liveSessionId) return;
+    setControlBusy(true);
+    try {
+      await api.stopCrawlSession(liveSessionId);
+    } finally {
+      setControlBusy(false);
     }
   };
 
@@ -108,7 +223,11 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
       aria-labelledby="marketplace-modal-title"
       className="fixed inset-0 bg-[#0F172A]/40 z-[70] flex items-center justify-center p-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-[12px] max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden text-[#0F172A]">
+      <div
+        className={`bg-white border border-[#E2E8F0] rounded-[12px] w-full max-h-[90vh] flex flex-col overflow-hidden text-[#0F172A] transition-all ${
+          crawling || liveFrameB64 ? "max-w-4xl" : "max-w-3xl"
+        }`}
+      >
         <div className="px-6 py-4 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h3 id="marketplace-modal-title" className="font-semibold text-[15px] text-[#0F172A]">
@@ -118,7 +237,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Tutup dialog pencarian harga"
             className="w-9 h-9 inline-flex items-center justify-center rounded-[8px] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#475569] transition-colors"
           >
@@ -216,9 +335,38 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
           )}
 
           {loading && crawling && (
-            <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC]">
-              <LiquidWaveSpinner size="md" />
-            </div>
+            <LiveBrowserView
+              status={liveStatus}
+              currentUrl={liveUrl}
+              pageTitle={liveTitle}
+              stepNum={liveStepNum}
+              maxSteps={liveMaxSteps}
+              frameB64={liveFrameB64}
+              steps={liveSteps}
+              onPause={handlePauseLive}
+              onResume={handleResumeLive}
+              onStop={handleStopLive}
+              controlBusy={controlBusy}
+            />
+          )}
+
+          {!crawling && liveFrameB64 && (
+            <details className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[12px]">
+              <summary className="cursor-pointer font-semibold text-[#0F172A]">
+                Tampilan Browser Terakhir ({liveUrl || "Camoufox"})
+              </summary>
+              <div className="mt-2.5">
+                <LiveBrowserView
+                  status={liveStatus}
+                  currentUrl={liveUrl}
+                  pageTitle={liveTitle}
+                  stepNum={liveStepNum}
+                  maxSteps={liveMaxSteps}
+                  frameB64={liveFrameB64}
+                  steps={liveSteps}
+                />
+              </div>
+            </details>
           )}
 
           {loading && !crawling && (

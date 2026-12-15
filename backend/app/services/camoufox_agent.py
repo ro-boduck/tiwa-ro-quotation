@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import inspect
 import ipaddress
 import json
 import logging
 import re
 import socket
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import quote_plus, urlparse
 
 from sqlalchemy.orm import Session
@@ -365,6 +367,43 @@ def _create_camoufox_browser(**kwargs: Any):
     return AsyncCamoufox(**kwargs)
 
 
+async def _emit_live_event(
+    on_event: Callable[[dict[str, Any]], Any] | None,
+    payload: dict[str, Any],
+) -> None:
+    if not on_event:
+        return
+    try:
+        res = on_event(payload)
+        if inspect.isawaitable(res):
+            await res
+    except Exception:
+        pass
+
+
+async def _capture_live_frame(page: Any) -> str | None:
+    try:
+        raw = await page.screenshot(type="jpeg", quality=60, full_page=False)
+        if isinstance(raw, (bytes, bytearray)) and raw:
+            return base64.b64encode(bytes(raw)).decode("ascii")
+    except Exception:
+        return None
+    return None
+
+
+async def _safe_page_meta(page: Any) -> tuple[str | None, str | None]:
+    url = str(getattr(page, "url", "") or "") or None
+    title = None
+    try:
+        title_fn = getattr(page, "title", None)
+        if callable(title_fn):
+            t = await title_fn()
+            title = str(t or "")[:160] or None
+    except Exception:
+        title = None
+    return url, title
+
+
 def _format_step_prompt(
     *,
     query: str,
@@ -523,6 +562,8 @@ async def run_camoufox_crawl_agent(
     specs_context: str | None = None,
     source_preference: str = "auto",
     max_steps: int | None = None,
+    on_event: Callable[[dict[str, Any]], Any] | None = None,
+    pause_event: asyncio.Event | None = None,
 ) -> MarketplaceSearchResponse:
     """Launch Camoufox controlled directly by the configured LLM via a multi-step tool loop."""
     settings = load_settings()
@@ -607,6 +648,7 @@ async def run_camoufox_crawl_agent(
         )
 
     try:
+        await _emit_live_event(on_event, {"event": "status", "status": "running", "step_num": 0})
         launch_kwargs: dict[str, Any] = {
             "headless": bool(getattr(settings, "camoufox_headless", True)),
             "os": "linux",
@@ -619,122 +661,185 @@ async def run_camoufox_crawl_agent(
             page = await browser.new_page()
             current_snapshot: dict[str, Any] | None = None
             saved_search_links: list[dict[str, str]] = []
+            screenshot_lock = asyncio.Lock()
 
-            for step_num in range(1, steps_limit + 1):
-                if time.monotonic() - start_ts > timeout_budget:
-                    steps_trace.append(
-                        CrawlTraceStep(
+            async def _frame_ticker() -> None:
+                while True:
+                    await asyncio.sleep(0.9)
+                    if screenshot_lock.locked():
+                        continue
+                    async with screenshot_lock:
+                        frame_b64 = await _capture_live_frame(page)
+                        if frame_b64:
+                            cur_u, cur_t = await _safe_page_meta(page)
+                            await _emit_live_event(
+                                on_event,
+                                {
+                                    "event": "frame",
+                                    "frame_b64": frame_b64,
+                                    "current_url": cur_u,
+                                    "page_title": cur_t,
+                                },
+                            )
+
+            ticker_task = asyncio.create_task(_frame_ticker()) if on_event else None
+            try:
+                for step_num in range(1, steps_limit + 1):
+                    if pause_event is not None and not pause_event.is_set():
+                        await _emit_live_event(
+                            on_event,
+                            {"event": "status", "status": "paused", "step_num": step_num - 1},
+                        )
+                        await pause_event.wait()
+                        await _emit_live_event(
+                            on_event,
+                            {"event": "status", "status": "running", "step_num": step_num - 1},
+                        )
+
+                    if time.monotonic() - start_ts > timeout_budget:
+                        t_step = CrawlTraceStep(
                             step=step_num,
                             action="timeout",
                             target="session",
                             status="TIMEOUT",
                             detail=f"Batas waktu crawl {int(timeout_budget)} detik tercapai.",
                         )
+                        steps_trace.append(t_step)
+                        await _emit_live_event(on_event, {"event": "step", "step": t_step})
+                        break
+
+                    await _emit_live_event(
+                        on_event,
+                        {"event": "status", "status": "running", "step_num": step_num},
                     )
-                    break
+                    prompt = _format_step_prompt(
+                        query=query,
+                        specs_context=specs_context,
+                        source_preference=source_preference,
+                        step_num=step_num,
+                        max_steps=steps_limit,
+                        snapshot=current_snapshot,
+                        history=steps_trace,
+                        blocked_domains=blocked_domains,
+                        saved_search_links=saved_search_links,
+                    )
+                    decision = await call_llm_json(
+                        prompt,
+                        file_bytes=pending_screenshot,
+                        mime_type="image/png" if pending_screenshot else None,
+                        system_prompt=CAMOUFOX_CONTROLLER_SYSTEM_PROMPT,
+                    )
+                    pending_screenshot = None
 
-                prompt = _format_step_prompt(
-                    query=query,
-                    specs_context=specs_context,
-                    source_preference=source_preference,
-                    step_num=step_num,
-                    max_steps=steps_limit,
-                    snapshot=current_snapshot,
-                    history=steps_trace,
-                    blocked_domains=blocked_domains,
-                    saved_search_links=saved_search_links,
-                )
-                decision = await call_llm_json(
-                    prompt,
-                    file_bytes=pending_screenshot,
-                    mime_type="image/png" if pending_screenshot else None,
-                    system_prompt=CAMOUFOX_CONTROLLER_SYSTEM_PROMPT,
-                )
-                pending_screenshot = None
-
-                if not isinstance(decision, dict) or not decision.get("action"):
-                    if step_num == 1:
-                        # Deterministic initial search kick-off if first LLM turn returned empty
-                        hint = "tokopedia" if source_preference == "marketplace" else "general"
-                        decision = {"action": "web_search", "query": query, "source_hint": hint}
-                    else:
-                        steps_trace.append(
-                            CrawlTraceStep(
+                    if not isinstance(decision, dict) or not decision.get("action"):
+                        if step_num == 1:
+                            # Deterministic initial search kick-off if first LLM turn returned empty
+                            hint = "tokopedia" if source_preference == "marketplace" else "general"
+                            decision = {"action": "web_search", "query": query, "source_hint": hint}
+                        else:
+                            err_step = CrawlTraceStep(
                                 step=step_num,
                                 action="llm_decision",
                                 target="controller",
                                 status="ERROR",
                                 detail="LLM tidak mengembalikan aksi JSON valid.",
                             )
-                        )
-                        break
+                            steps_trace.append(err_step)
+                            await _emit_live_event(on_event, {"event": "step", "step": err_step})
+                            break
 
-                action = str(decision.get("action") or "").strip().lower()
-                if action == "finish":
-                    raw_llm_candidates = decision.get("candidates") or []
-                    agent_summary = str(decision.get("summary") or decision.get("reasoning") or "")
-                    steps_trace.append(
-                        CrawlTraceStep(
+                    action = str(decision.get("action") or "").strip().lower()
+                    if action == "finish":
+                        raw_llm_candidates = decision.get("candidates") or []
+                        agent_summary = str(decision.get("summary") or decision.get("reasoning") or "")
+                        fin_step = CrawlTraceStep(
                             step=step_num,
                             action="finish",
                             target=str(len(raw_llm_candidates)),
                             status="DONE",
                             detail=agent_summary or "LLM menyelesaikan ekstraksi kandidat.",
                         )
-                    )
-                    break
+                        steps_trace.append(fin_step)
+                        await _emit_live_event(on_event, {"event": "step", "step": fin_step})
+                        break
 
-                try:
-                    act_name, target_lbl, st_code, detail_txt, shot_bytes = await _execute_browser_action(
-                        page, decision, current_snapshot
-                    )
-                    if shot_bytes:
-                        pending_screenshot = shot_bytes
-                    current_snapshot = await _capture_page_snapshot(page)
-                    snapshots.append(current_snapshot)
+                    try:
+                        act_name, target_lbl, st_code, detail_txt, shot_bytes = await _execute_browser_action(
+                            page, decision, current_snapshot
+                        )
+                        if shot_bytes:
+                            pending_screenshot = shot_bytes
+                        current_snapshot = await _capture_page_snapshot(page)
+                        snapshots.append(current_snapshot)
 
-                    cur_url = str(current_snapshot.get("url") or "")
-                    if cur_url:
-                        observed_urls.add(cur_url)
-                    seen_saved = {item["href"] for item in saved_search_links}
-                    for lnk in current_snapshot.get("links") or []:
-                        href = str(lnk.get("href") or "")
-                        if href.startswith("http"):
-                            observed_urls.add(href)
-                            if act_name == "web_search" and href not in seen_saved and "duckduckgo.com" not in href:
-                                saved_search_links.append({"text": str(lnk.get("text") or "")[:90], "href": href})
-                                seen_saved.add(href)
-                    observed_corpus_parts.append(str(current_snapshot.get("text_excerpt") or ""))
-                    for ps in current_snapshot.get("price_snippets") or []:
-                        observed_corpus_parts.append(str(ps.get("snippet") or ""))
+                        cur_url = str(current_snapshot.get("url") or "")
+                        cur_title = str(current_snapshot.get("title") or "")[:160] or None
+                        if cur_url:
+                            observed_urls.add(cur_url)
+                        seen_saved = {item["href"] for item in saved_search_links}
+                        for lnk in current_snapshot.get("links") or []:
+                            href = str(lnk.get("href") or "")
+                            if href.startswith("http"):
+                                observed_urls.add(href)
+                                if act_name == "web_search" and href not in seen_saved and "duckduckgo.com" not in href:
+                                    saved_search_links.append({"text": str(lnk.get("text") or "")[:90], "href": href})
+                                    seen_saved.add(href)
+                        observed_corpus_parts.append(str(current_snapshot.get("text_excerpt") or ""))
+                        for ps in current_snapshot.get("price_snippets") or []:
+                            observed_corpus_parts.append(str(ps.get("snippet") or ""))
 
-                    antibot_msg = current_snapshot.get("antibot_warning")
-                    if antibot_msg:
-                        dom_host = (urlparse(cur_url).hostname or target_lbl).lower()
-                        if dom_host and dom_host not in blocked_domains:
-                            blocked_domains.append(dom_host)
-                        st_code = "BLOCKED_BY_ANTIBOT"
-                        detail_txt = str(antibot_msg)
+                        antibot_msg = current_snapshot.get("antibot_warning")
+                        if antibot_msg:
+                            dom_host = (urlparse(cur_url).hostname or target_lbl).lower()
+                            if dom_host and dom_host not in blocked_domains:
+                                blocked_domains.append(dom_host)
+                            st_code = "BLOCKED_BY_ANTIBOT"
+                            detail_txt = str(antibot_msg)
 
-                    steps_trace.append(
-                        CrawlTraceStep(
+                        ok_step = CrawlTraceStep(
                             step=step_num,
                             action=act_name,
                             target=target_lbl[:120],
                             status=st_code,
                             detail=detail_txt[:200],
                         )
-                    )
-                except Exception as exc:
-                    steps_trace.append(
-                        CrawlTraceStep(
+                        steps_trace.append(ok_step)
+                        if on_event:
+                            async with screenshot_lock:
+                                frame_b64 = await _capture_live_frame(page)
+                            if frame_b64:
+                                await _emit_live_event(
+                                    on_event,
+                                    {
+                                        "event": "frame",
+                                        "frame_b64": frame_b64,
+                                        "current_url": cur_url or None,
+                                        "page_title": cur_title,
+                                    },
+                                )
+                            await _emit_live_event(
+                                on_event,
+                                {
+                                    "event": "step",
+                                    "step": ok_step,
+                                    "current_url": cur_url or None,
+                                    "page_title": cur_title,
+                                },
+                            )
+                    except Exception as exc:
+                        ex_step = CrawlTraceStep(
                             step=step_num,
                             action=action,
                             target=str(decision.get("url") or decision.get("query") or "")[:120],
                             status="ERROR",
                             detail=str(exc)[:200],
                         )
-                    )
+                        steps_trace.append(ex_step)
+                        await _emit_live_event(on_event, {"event": "step", "step": ex_step})
+            finally:
+                if ticker_task:
+                    ticker_task.cancel()
+                    await asyncio.gather(ticker_task, return_exceptions=True)
     except Exception as exc:
         err_msg = str(exc)
         if "camoufox" in err_msg.lower() and ("fetch" in err_msg.lower() or "executable" in err_msg.lower() or "no module" in err_msg.lower()):

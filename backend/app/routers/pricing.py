@@ -1,21 +1,28 @@
 from __future__ import annotations
 
+import asyncio
+import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, log_audit
-from app.database import get_db
+from app.config import load_settings
+from app.database import SessionLocal, get_db
 from app.models import MasterItem, Project, ProjectBomItem, User
 from app.schemas import (
     ApplyPriceCandidateRequest,
+    CrawlSessionStartResponse,
+    CrawlSessionStateResponse,
     MarketplaceCrawlRequest,
     MarketplaceSearchRequest,
     MarketplaceSearchResponse,
 )
 from app.services.calculator import calculate_project_summary
 from app.services.camoufox_agent import run_camoufox_crawl_agent
+from app.services.crawl_sessions import LiveCrawlSession, crawl_session_manager
 from app.services.marketplace_search import search_marketplace_candidates
 
 
@@ -69,6 +76,185 @@ async def crawl_marketplace_with_camoufox(
     )
     db.commit()
     return res
+
+
+def _assert_session_access(sess: LiveCrawlSession | None, user: User) -> LiveCrawlSession:
+    if not sess:
+        raise HTTPException(status_code=404, detail="Sesi webscrape tidak ditemukan.")
+    if sess.user_id != user.id and user.role not in ("ADMIN", "DEVELOPER"):
+        raise HTTPException(status_code=403, detail="Tidak memiliki akses ke sesi webscrape ini.")
+    return sess
+
+
+async def _run_live_crawl_task(
+    *,
+    session_id: str,
+    user_id: int,
+    query: str,
+    specs_context: str | None,
+    source_preference: str,
+    max_steps: int | None,
+) -> None:
+    sess = crawl_session_manager.get_session(session_id)
+    if not sess:
+        return
+
+    def _on_event(ev: dict) -> None:
+        crawl_session_manager.publish_event(session_id, ev)
+
+    db = SessionLocal()
+    try:
+        res = await run_camoufox_crawl_agent(
+            db=db,
+            query=query,
+            specs_context=specs_context,
+            source_preference=source_preference,
+            max_steps=max_steps,
+            on_event=_on_event,
+            pause_event=sess.pause_event,
+        )
+        u = db.query(User).filter(User.id == user_id).first()
+        if u:
+            log_audit(
+                db,
+                user=u,
+                action="CAMOUFOX_CRAWL",
+                detail={
+                    "query": query[:140],
+                    "candidates_count": len(res.candidates),
+                    "steps_count": len(res.crawl_steps),
+                    "blocked_domains": res.blocked_domains,
+                },
+            )
+            db.commit()
+        crawl_session_manager.publish_event(session_id, {"event": "complete", "result": res})
+    except asyncio.CancelledError:
+        crawl_session_manager.publish_event(
+            session_id,
+            {"event": "error", "status": "stopped", "error": "Sesi webscrape dihentikan."},
+        )
+    except Exception as exc:
+        crawl_session_manager.publish_event(
+            session_id,
+            {"event": "error", "status": "error", "error": str(exc) or "Gagal menjalankan Camoufox."},
+        )
+    finally:
+        db.close()
+
+
+@router.post("/crawl/start", response_model=CrawlSessionStartResponse)
+async def start_live_camoufox_crawl(
+    payload: MarketplaceCrawlRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CrawlSessionStartResponse:
+    specs_ctx = (payload.specs_context or "").strip()
+    if not specs_ctx and payload.bom_item_id:
+        bom_item = db.query(ProjectBomItem).filter(ProjectBomItem.id == payload.bom_item_id).first()
+        if bom_item:
+            specs_ctx = f"Kategori: {bom_item.category_name}; Catatan: {bom_item.specs_note or bom_item.item_name}"
+
+    settings = load_settings()
+    steps_limit = min(max(int(payload.max_steps or getattr(settings, "camoufox_max_steps", 6) or 6), 2), 10)
+    sess = crawl_session_manager.create_session(
+        user_id=user.id,
+        query=payload.query.strip(),
+        max_steps=steps_limit,
+    )
+    sess.task = asyncio.create_task(
+        _run_live_crawl_task(
+            session_id=sess.session_id,
+            user_id=user.id,
+            query=payload.query.strip(),
+            specs_context=specs_ctx or None,
+            source_preference=payload.source_preference,
+            max_steps=payload.max_steps,
+        )
+    )
+    return CrawlSessionStartResponse(session_id=sess.session_id, status=sess.status)
+
+
+@router.get("/crawl/sessions/{session_id}", response_model=CrawlSessionStateResponse)
+def get_live_crawl_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+) -> CrawlSessionStateResponse:
+    sess = _assert_session_access(crawl_session_manager.get_session(session_id), user)
+    return CrawlSessionStateResponse(**crawl_session_manager.to_state_dict(sess))
+
+
+@router.get("/crawl/sessions/{session_id}/stream")
+async def stream_live_crawl_session(
+    session_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    sess = _assert_session_access(crawl_session_manager.get_session(session_id), user)
+    queue = crawl_session_manager.subscribe(session_id)
+    if queue is None:
+        raise HTTPException(status_code=404, detail="Sesi webscrape tidak ditemukan.")
+
+    def _sse_line(ev_name: str, data: dict) -> str:
+        return f"event: {ev_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    async def _event_generator():
+        try:
+            yield _sse_line("snapshot", crawl_session_manager.to_state_dict(sess))
+            if sess.status in ("completed", "error", "stopped"):
+                return
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    ev_name = str(msg.get("event") or "message")
+                    yield _sse_line(ev_name, msg.get("data") or {})
+                    if ev_name in ("complete", "error"):
+                        break
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            crawl_session_manager.unsubscribe(session_id, queue)
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/crawl/sessions/{session_id}/pause")
+def pause_live_crawl_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    _assert_session_access(crawl_session_manager.get_session(session_id), user)
+    ok = crawl_session_manager.pause_session(session_id)
+    return {"status": "paused" if ok else "unchanged"}
+
+
+@router.post("/crawl/sessions/{session_id}/resume")
+def resume_live_crawl_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    _assert_session_access(crawl_session_manager.get_session(session_id), user)
+    ok = crawl_session_manager.resume_session(session_id)
+    return {"status": "running" if ok else "unchanged"}
+
+
+@router.post("/crawl/sessions/{session_id}/stop")
+def stop_live_crawl_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    _assert_session_access(crawl_session_manager.get_session(session_id), user)
+    ok = crawl_session_manager.stop_session(session_id)
+    return {"status": "stopped" if ok else "unchanged"}
 
 
 @router.post("/apply-candidate")

@@ -360,6 +360,26 @@ class MarketplaceSearchResponse(BaseModel):
     blocked_domains: list[str] = Field(default_factory=list)
 
 
+class CrawlSessionStartResponse(BaseModel):
+    session_id: str
+    status: str
+
+
+class CrawlSessionStateResponse(BaseModel):
+    session_id: str
+    status: str
+    query: str
+    current_url: str | None = None
+    page_title: str | None = None
+    step_num: int = 0
+    max_steps: int = 6
+    steps: list[CrawlTraceStep] = Field(default_factory=list)
+    frame_seq: int = 0
+    latest_frame_b64: str | None = None
+    result: MarketplaceSearchResponse | None = None
+    error: str | None = None
+
+
 class ApplyPriceCandidateRequest(BaseModel):
     bom_item_id: int
     unit_cost: float
