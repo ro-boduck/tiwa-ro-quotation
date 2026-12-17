@@ -19,6 +19,7 @@ import { WorkspaceTopbar } from "@/components/AppShell";
 import { api, formatRp } from "@/lib/api";
 import { AuditLogEntry, CategoryBlock, Project } from "@/lib/types";
 import { BomTableEditor } from "@/components/BomTableEditor";
+import { AuditTrailPanel } from "@/components/AuditTrailPanel";
 import { CommercialSummary } from "@/components/CommercialSummary";
 import { CoPilotSidebar } from "@/components/CoPilotSidebar";
 import { PfdVisualizer } from "@/components/PfdVisualizer";
@@ -441,7 +442,7 @@ export default function ProjectWorkspacePage() {
                 </div>
 
                 {project.consistency_report && (
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <h3 className="text-[13.5px] font-semibold text-[#0F172A]">
                       Pemeriksaan Konsistensi Otomatis
                     </h3>
@@ -449,19 +450,23 @@ export default function ProjectWorkspacePage() {
                       {project.consistency_report.checks.map((c, idx) => (
                         <div
                           key={`${c.code}-${idx}`}
-                          className={`p-3 rounded-[8px] text-[13px] flex flex-wrap items-center justify-between gap-2 ${
+                          className={`rounded-[11px] border px-3.5 py-2.5 text-[13px] flex flex-wrap items-center justify-between gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(15,23,42,0.05)] ${
                             c.severity === "CRITICAL"
-                              ? "bg-[#FEE2E2] text-[#B91C1C]"
+                              ? "border-[#FCA5A5] bg-gradient-to-b from-[#FEF2F2] to-[#FEE2E2]/80 text-[#B91C1C]"
                               : c.severity === "WARNING"
-                              ? "bg-[#FEF3C7] text-[#B45309]"
-                              : "bg-[#DCFCE7] text-[#15803D]"
+                              ? "border-[#FDE68A] bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7]/80 text-[#B45309]"
+                              : "border-[#BBF7D0] bg-gradient-to-b from-[#F0FDF4] to-[#DCFCE7]/80 text-[#15803D]"
                           }`}
                         >
-                          <div>
-                            <span className="font-semibold mr-2">[{c.category}]</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-[6px] border border-current/20 bg-white/80 px-2 py-0.5 text-[11px] font-bold tracking-[0.02em] shadow-[inset_0_1px_0_#ffffff]">
+                              {c.category}
+                            </span>
                             <span className="text-[#0F172A]">{c.message}</span>
                           </div>
-                          <span className="mono-num font-semibold text-[11.5px]">{c.severity}</span>
+                          <span className="mono-num rounded-full border border-current/20 bg-white/85 px-2.5 py-0.5 font-semibold text-[11px] shadow-[inset_0_1px_0_#ffffff]">
+                            {c.severity}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -470,7 +475,7 @@ export default function ProjectWorkspacePage() {
 
                 {project.summary_json?.engineering_warnings &&
                   project.summary_json.engineering_warnings.length > 0 && (
-                    <div className="p-3.5 rounded-[8px] bg-[#FEF3C7] text-[13px] text-[#0F172A] space-y-1">
+                    <div className="rounded-[12px] border border-[#FDE68A] bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7]/85 p-3.5 text-[13px] text-[#0F172A] space-y-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(180,83,9,0.08)]">
                       <div className="font-semibold text-[#B45309]">Catatan Hidrolik &amp; Data Lab</div>
                       <ul className="list-disc pl-4 space-y-0.5">
                         {project.summary_json.engineering_warnings.map((w, idx) => (
@@ -480,45 +485,7 @@ export default function ProjectWorkspacePage() {
                     </div>
                   )}
 
-                <div className="space-y-2 overflow-x-auto">
-                  <h3 className="text-[13.5px] font-semibold text-[#0F172A]">
-                    Jejak Audit &amp; Approval ({auditLogs.length})
-                  </h3>
-                  {auditLogs.length === 0 ? (
-                    <div className="p-4 rounded-[8px] border border-[#E2E8F0] text-[13px] text-[#64748B]">
-                      Belum ada aktivitas tercatat untuk proyek ini.
-                    </div>
-                  ) : (
-                    <table className="w-full text-[12.5px] text-left border border-[#E2E8F0] rounded-[8px] overflow-hidden">
-                      <thead>
-                        <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-                          <th className="py-2.5 px-3">Waktu</th>
-                          <th className="py-2.5 px-3">Aktor (Role)</th>
-                          <th className="py-2.5 px-3">Aksi</th>
-                          <th className="py-2.5 px-3">Detail</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E2E8F0]">
-                        {auditLogs.map((log) => (
-                          <tr key={log.id}>
-                            <td className="py-2 px-3 mono-num text-[12px] text-[#475569] whitespace-nowrap">
-                              {log.created_at.replace("T", " ").slice(0, 19)}
-                            </td>
-                            <td className="py-2 px-3 font-medium text-[#0F172A]">
-                              {log.actor_username} ({log.actor_role})
-                            </td>
-                            <td className="py-2 px-3 mono-num font-semibold text-[#3B3E95]">
-                              {log.action}
-                            </td>
-                            <td className="py-2 px-3 mono-num text-[11.5px] text-[#64748B] break-all">
-                              {JSON.stringify(log.detail_json)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
+                <AuditTrailPanel auditLogs={auditLogs} />
               </section>
             )}
 

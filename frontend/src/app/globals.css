@@ -479,6 +479,121 @@
     width: 2px;
     background: var(--text-primary);
   }
+
+  /* Responsive Audit Trail Table (Minimal Skeuomorphism + @container stacked fallback) */
+  .audit-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(480px, 75vh);
+    container-type: inline-size;
+  }
+
+  .audit-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    --label-2: "Aktor";
+    --label-3: "Aksi";
+    --label-4: "Detail";
+  }
+
+  .audit-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  .audit-table thead th {
+    background: linear-gradient(180deg, #F8FAFC 0%, #EEF2F7 100%);
+    border-bottom: 1px solid #D8E1EC;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    white-space: nowrap;
+  }
+
+  .audit-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: #FFFFFF;
+    border-bottom: 1px solid #E2E8F0;
+  }
+
+  .audit-table tbody tr:nth-child(even) th {
+    background-color: #FAFBFD;
+  }
+
+  .audit-table tbody td {
+    border-bottom: 1px solid #E2E8F0;
+  }
+
+  .audit-table tbody tr:last-child th,
+  .audit-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  @container (width < 600px) {
+    .audit-table,
+    .audit-table thead,
+    .audit-table tbody,
+    .audit-table tr,
+    .audit-table th,
+    .audit-table td {
+      display: block;
+    }
+
+    .audit-table thead {
+      display: none;
+    }
+
+    .audit-table tbody {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .audit-table tbody tr {
+      border: 1px solid #D8E1EC;
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #FFFFFF 0%, #FAFBFD 100%);
+      box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .audit-table tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: linear-gradient(180deg, #F8FAFC 0%, #EEF2F7 100%);
+      border-bottom: 1px solid #E2E8F0;
+    }
+
+    .audit-table tbody td {
+      border-bottom: 1px solid #F1F5F9;
+      white-space: normal;
+    }
+
+    .audit-table tbody td:nth-child(2)::before {
+      content: var(--label-2) ": ";
+      font-weight: 600;
+      color: #64748B;
+      margin-right: 6px;
+    }
+
+    .audit-table tbody td:nth-child(3)::before {
+      content: var(--label-3) ": ";
+      font-weight: 600;
+      color: #64748B;
+      margin-right: 6px;
+    }
+
+    .audit-table tbody td:nth-child(4)::before {
+      content: var(--label-4) ": ";
+      display: block;
+      font-weight: 600;
+      color: #64748B;
+      margin-bottom: 4px;
+    }
+  }
 }
 
 @keyframes flashConfirm {
