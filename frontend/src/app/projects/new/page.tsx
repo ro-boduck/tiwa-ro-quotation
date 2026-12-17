@@ -1836,7 +1836,7 @@ export default function NewProjectPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-[13px] font-semibold text-[#1E293B]">
-                    Parameter Lab Tambahan (Dinamis)
+                    Parameter Lab Tambahan
                   </p>
                   <p className="text-[12px] text-[#64748B]">
                     Otomatis ditambahkan jika hasil uji lab memuat parameter di luar form standar (mis. Arsen, Nitrat, Sulfat, DHL).
