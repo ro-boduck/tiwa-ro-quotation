@@ -50,6 +50,7 @@ export interface ProjectBomItem {
 export interface ProjectSummary {
   pricing_mode: "TIWA_ACTUAL" | "SDD_STANDARD";
   include_distribution_system: boolean;
+  include_rab?: boolean;
   category_subtotals_ro: Record<string, number>;
   category_subtotals_dist: Record<string, number>;
   ro_material_hpp: number;

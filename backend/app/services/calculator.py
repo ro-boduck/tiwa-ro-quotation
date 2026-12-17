@@ -40,6 +40,7 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     """Deterministic financial, category, power, and guardrail calculator. Never uses LLM."""
     bom_items = items if items is not None else list(project.bom_items)
     include_dist = bool((project.field_notes_json or {}).get("include_distribution_system", False))
+    include_rab = bool((project.field_notes_json or {}).get("include_rab", False))
 
     category_subtotals_ro: dict[str, float] = {c["code"]: 0.0 for c in CATEGORY_BLOCKS}
     category_subtotals_dist: dict[str, float] = {c["code"]: 0.0 for c in CATEGORY_BLOCKS}
@@ -235,6 +236,7 @@ def calculate_project_summary(project: Project, items: list[ProjectBomItem] | No
     result: dict[str, Any] = {
         "pricing_mode": project.pricing_mode,
         "include_distribution_system": include_dist,
+        "include_rab": include_rab,
         "category_subtotals_ro": category_subtotals_ro,
         "category_subtotals_dist": category_subtotals_dist,
         "subgroup_subtotals_ro": subgroup_subtotals_ro,

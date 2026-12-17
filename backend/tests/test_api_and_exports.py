@@ -73,6 +73,10 @@ def test_end_to_end_api_exports_and_zero_price_guardrail() -> None:
         assert r_pdf.status_code == 200
         assert r_pdf.content[:4] == b"%PDF"
 
+        r_pdf_rab = client.get(f"/api/projects/{pid}/export/proposal.pdf?include_rab=true", headers=headers)
+        assert r_pdf_rab.status_code == 200
+        assert len(r_pdf_rab.content) > len(r_pdf.content)
+
         r_pdf_en = client.get(f"/api/projects/{pid}/export/proposal.pdf?lang=en", headers=headers)
         assert r_pdf_en.status_code == 200
         assert r_pdf_en.content[:4] == b"%PDF"

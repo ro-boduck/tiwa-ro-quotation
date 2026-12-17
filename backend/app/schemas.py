@@ -64,6 +64,7 @@ class FieldNotesSchema(BaseModel):
     product_tank_capacity_l: int = 2000
     product_tank_qty: int = 5
     include_distribution_system: bool = False
+    include_rab: bool = False
     blueprint_image_path: str | None = None
     notes: str = ""
 

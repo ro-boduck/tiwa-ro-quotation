@@ -25,6 +25,7 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [proposalLang, setProposalLang] = useState<"id" | "en">("id");
+  const includeRab = Boolean(project.field_notes_json?.include_rab ?? s.include_rab ?? false);
 
   useEffect(() => {
     try {
@@ -67,6 +68,30 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
       onProjectUpdated(updated, "Parameter markup & PPN diperbarui");
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : "Gagal memperbarui markup");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleRab = async (next: boolean) => {
+    if (next === includeRab) return;
+    setSaving(true);
+    setActionError(null);
+    try {
+      const updated = await api.updateProject(project.id, {
+        field_notes_json: {
+          ...(project.field_notes_json || {}),
+          include_rab: next,
+        },
+      });
+      onProjectUpdated(
+        updated,
+        next
+          ? "Lampiran RAB Detail Satuan diaktifkan untuk ekspor proposal"
+          : "Mode 1 Paket (Tanpa RAB) diaktifkan untuk ekspor proposal"
+      );
+    } catch (e: unknown) {
+      setActionError(e instanceof Error ? e.message : "Gagal mengubah opsi RAB");
     } finally {
       setSaving(false);
     }
@@ -296,6 +321,34 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#64748B]">
+            <FileText className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>Lampiran RAB</span>
+          </span>
+          <div
+            role="group"
+            aria-label="Opsi lampiran RAB di proposal"
+            className="eval-tabs shrink-0"
+          >
+            {[
+              { value: false, label: "Tanpa RAB" },
+              { value: true, label: "Pakai RAB" },
+            ].map((opt) => (
+              <button
+                key={String(opt.value)}
+                type="button"
+                disabled={saving}
+                aria-selected={includeRab === opt.value}
+                onClick={() => handleToggleRab(opt.value)}
+                className="eval-tab px-2.5 py-1 text-[11.5px] font-semibold"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#64748B]">
             <Languages className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             <span>Bahasa Proposal</span>
           </span>
@@ -328,7 +381,10 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
             type="button"
             onClick={() => {
               setActionError(null);
-              downloadExport(project.id, "proposal.pdf", { lang: proposalLang }).catch((e) =>
+              downloadExport(project.id, "proposal.pdf", {
+                lang: proposalLang,
+                include_rab: includeRab ? "true" : "false",
+              }).catch((e) =>
                 setActionError(e instanceof Error ? e.message : "Gagal mengunduh PDF")
               );
             }}
@@ -358,7 +414,10 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
             type="button"
             onClick={() => {
               setActionError(null);
-              downloadExport(project.id, "proposal.docx", { lang: proposalLang }).catch((e) =>
+              downloadExport(project.id, "proposal.docx", {
+                lang: proposalLang,
+                include_rab: includeRab ? "true" : "false",
+              }).catch((e) =>
                 setActionError(e instanceof Error ? e.message : "Gagal mengunduh Word")
               );
             }}

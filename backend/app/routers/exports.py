@@ -123,13 +123,14 @@ def export_hpp_excel(
 def export_proposal_docx(
     project_id: int,
     lang: str | None = None,
+    include_rab: bool | None = None,
     allow_draft: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> FileResponse:
     p = _get_project_or_404(project_id, db)
     _enforce_export_gates(p, strict_commercial=True, allow_draft=allow_draft)
-    docx_path = generate_proposal_docx(p, lang=lang)
+    docx_path = generate_proposal_docx(p, lang=lang, include_rab=include_rab)
     log_audit(db, user=user, action="EXPORT_PROPOSAL_DOCX", project_id=p.id, detail={"file": docx_path.name, "status": p.status})
     db.commit()
     return FileResponse(
@@ -143,13 +144,14 @@ def export_proposal_docx(
 def export_proposal_pdf(
     project_id: int,
     lang: str | None = None,
+    include_rab: bool | None = None,
     allow_draft: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> FileResponse:
     p = _get_project_or_404(project_id, db)
     _enforce_export_gates(p, strict_commercial=True, allow_draft=allow_draft)
-    pdf_path = generate_proposal_pdf(p, lang=lang)
+    pdf_path = generate_proposal_pdf(p, lang=lang, include_rab=include_rab)
     log_audit(db, user=user, action="EXPORT_PROPOSAL_PDF", project_id=p.id, detail={"file": pdf_path.name, "status": p.status})
     db.commit()
     return FileResponse(path=pdf_path, filename=pdf_path.name, media_type="application/pdf")

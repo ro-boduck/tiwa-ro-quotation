@@ -121,6 +121,7 @@ export default function NewProjectPage() {
   const [powerSupply, setPowerSupply] = useState("3ph_380v_1ph_220v");
   const [isCoastal, setIsCoastal] = useState(false);
   const [includeDist, setIncludeDist] = useState(true);
+  const [includeRab, setIncludeRab] = useState<"NO" | "YES">("NO");
   const [projectNotes, setProjectNotes] = useState("");
   const [parsingBrief, setParsingBrief] = useState(false);
   const [briefApplied, setBriefApplied] = useState<string[]>([]);
@@ -1017,6 +1018,7 @@ export default function NewProjectPage() {
           product_tank_capacity_l: 2000,
           product_tank_qty: Math.max(1, Math.ceil(capacityCmd / 20)),
           include_distribution_system: includeDist,
+          include_rab: includeRab === "YES",
           notes: projectNotes.trim(),
         },
         active_modules_json: activeModules,
@@ -1538,6 +1540,24 @@ export default function NewProjectPage() {
                   onChange={(e) => setRawTds(Number(e.target.value || 0))}
                   className="tiwa-input text-[14px]"
                 />
+              </div>
+
+              <div className="sm:col-span-2 space-y-1.5">
+                <SegmentedRadioGroup
+                  name="includeRab"
+                  legend="Lampiran RAB di Proposal"
+                  value={includeRab}
+                  onChange={setIncludeRab}
+                  options={[
+                    { value: "NO", label: "Tanpa RAB (1 Paket)" },
+                    { value: "YES", label: "Pakai RAB Detail Satuan" },
+                  ]}
+                />
+                <p className="text-[12px] text-[#64748B]">
+                  {includeRab === "NO"
+                    ? "Hanya menampilkan harga lump-sum 1 paket di Quotation agar harga satuan komponen tidak terbuka ke klien."
+                    : "Menyertakan halaman RAB Detail Spesifikasi beserta rincian harga satuan setiap item di proposal PDF/Word."}
+                </p>
               </div>
             </div>
             </fieldset>

@@ -2077,9 +2077,15 @@ def _warranty_page_b_docx(doc, project: Project, lang: str) -> None:
 # ---------------------------------------------------------------------------
 # Public DOCX entry point
 # ---------------------------------------------------------------------------
-def generate_proposal_docx(project: Project, out_path: Path | None = None, lang: str | None = None) -> Path:
+def generate_proposal_docx(
+    project: Project,
+    out_path: Path | None = None,
+    lang: str | None = None,
+    include_rab: bool | None = None,
+) -> Path:
     """Generate official TiWA BIOWATER™ client proposal (.docx) in Indonesian or English."""
     lang = _resolve_language(project, lang)
+    show_rab = bool((project.field_notes_json or {}).get("include_rab", False)) if include_rab is None else bool(include_rab)
     summary = calculate_project_summary(project)
     pfd_png = _render_pfd(project, lang)
     cards = _extract_spec_cards(project, summary)
@@ -2106,9 +2112,10 @@ def generate_proposal_docx(project: Project, out_path: Path | None = None, lang:
     _quotation_page_docx(doc, project, summary, lang)
     doc.add_page_break()
 
-    # Page 2: RAB DETAIL SPESIFIKASI / DETAILED SPECIFICATION BoQ
-    _rab_page_docx(doc, project, summary, lang)
-    doc.add_page_break()
+    if show_rab:
+        # Page 2: RAB DETAIL SPESIFIKASI / DETAILED SPECIFICATION BoQ
+        _rab_page_docx(doc, project, summary, lang)
+        doc.add_page_break()
 
     # Page 3: PROCESS FLOW DIAGRAM (PFD)
     _pfd_page_docx(doc, project, pfd_png, lang)
@@ -2787,9 +2794,15 @@ def _warranty_page_b_pdf(story: list[Any], project: Project, lang: str, st: dict
 # ---------------------------------------------------------------------------
 # Public PDF entry point
 # ---------------------------------------------------------------------------
-def generate_proposal_pdf(project: Project, out_path: Path | None = None, lang: str | None = None) -> Path:
+def generate_proposal_pdf(
+    project: Project,
+    out_path: Path | None = None,
+    lang: str | None = None,
+    include_rab: bool | None = None,
+) -> Path:
     """Generate official TiWA BIOWATER™ client proposal (.pdf) in Indonesian or English."""
     lang = _resolve_language(project, lang)
+    show_rab = bool((project.field_notes_json or {}).get("include_rab", False)) if include_rab is None else bool(include_rab)
     summary = calculate_project_summary(project)
     pfd_png = _render_pfd(project, lang)
     cards = _extract_spec_cards(project, summary)
@@ -2856,9 +2869,10 @@ def generate_proposal_pdf(project: Project, out_path: Path | None = None, lang: 
     story.append(NextPageTemplate("Normal"))
     story.append(PageBreak())
 
-    # Page 2: RAB DETAIL SPESIFIKASI / DETAILED SPECIFICATION BoQ
-    _rab_page_pdf(story, project, summary, lang, st)
-    story.append(PageBreak())
+    if show_rab:
+        # Page 2: RAB DETAIL SPESIFIKASI / DETAILED SPECIFICATION BoQ
+        _rab_page_pdf(story, project, summary, lang, st)
+        story.append(PageBreak())
 
     # Page 3: PROCESS FLOW DIAGRAM (PFD)
     _pfd_page_pdf(story, project, pfd_png, lang, st)

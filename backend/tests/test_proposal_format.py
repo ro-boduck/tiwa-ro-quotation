@@ -163,20 +163,20 @@ def artifacts(seeded_project, tmp_path_factory) -> dict[str, Path]:
     art: dict[str, Path] = {}
 
     seeded_project.status = "DRAFT"
-    art["seeded_docx_id"] = generate_proposal_docx(seeded_project, out / "seeded_id.docx", lang="id")
-    art["seeded_docx_en"] = generate_proposal_docx(seeded_project, out / "seeded_en.docx", lang="en")
-    art["seeded_pdf_id"] = generate_proposal_pdf(seeded_project, out / "seeded_id.pdf", lang="id")
-    art["seeded_pdf_en"] = generate_proposal_pdf(seeded_project, out / "seeded_en.pdf", lang="en")
+    art["seeded_docx_id"] = generate_proposal_docx(seeded_project, out / "seeded_id.docx", lang="id", include_rab=True)
+    art["seeded_docx_en"] = generate_proposal_docx(seeded_project, out / "seeded_en.docx", lang="en", include_rab=True)
+    art["seeded_pdf_id"] = generate_proposal_pdf(seeded_project, out / "seeded_id.pdf", lang="id", include_rab=True)
+    art["seeded_pdf_en"] = generate_proposal_pdf(seeded_project, out / "seeded_en.pdf", lang="en", include_rab=True)
 
     seeded_project.status = "APPROVED"
-    art["seeded_docx_approved"] = generate_proposal_docx(seeded_project, out / "seeded_approved.docx", lang="id")
-    art["seeded_pdf_approved"] = generate_proposal_pdf(seeded_project, out / "seeded_approved.pdf", lang="id")
+    art["seeded_docx_approved"] = generate_proposal_docx(seeded_project, out / "seeded_approved.docx", lang="id", include_rab=True)
+    art["seeded_pdf_approved"] = generate_proposal_pdf(seeded_project, out / "seeded_approved.pdf", lang="id", include_rab=True)
 
     synthetic = _make_synthetic()
-    art["synth_docx_id"] = generate_proposal_docx(synthetic, out / "synth_id.docx", lang="id")
-    art["synth_docx_en"] = generate_proposal_docx(synthetic, out / "synth_en.docx", lang="en")
-    art["synth_pdf_id"] = generate_proposal_pdf(synthetic, out / "synth_id.pdf", lang="id")
-    art["synth_pdf_en"] = generate_proposal_pdf(synthetic, out / "synth_en.pdf", lang="en")
+    art["synth_docx_id"] = generate_proposal_docx(synthetic, out / "synth_id.docx", lang="id", include_rab=True)
+    art["synth_docx_en"] = generate_proposal_docx(synthetic, out / "synth_en.docx", lang="en", include_rab=True)
+    art["synth_pdf_id"] = generate_proposal_pdf(synthetic, out / "synth_id.pdf", lang="id", include_rab=True)
+    art["synth_pdf_en"] = generate_proposal_pdf(synthetic, out / "synth_en.pdf", lang="en", include_rab=True)
     return art
 
 
@@ -583,3 +583,28 @@ def test_dynamic_extra_lab_parameters_rendered_in_proposal(tmp_path):
     pdf_out = generate_proposal_pdf(proj, tmp_path / "extra_lab.pdf", lang="en")
     assert "Arsenic (As)" in _docx_all_text(docx_out)
     assert "Arsenic (As)" in _pdf_all_text(pdf_out)
+
+
+def test_rab_omitted_by_default_and_toggled_via_field_notes(tmp_path):
+    proj = _make_synthetic(project_id=997)
+    # Default include_rab is False: lump-sum quotation without itemized RAB page
+    docx_no_rab = generate_proposal_docx(proj, tmp_path / "no_rab.docx", lang="id")
+    pdf_no_rab = generate_proposal_pdf(proj, tmp_path / "no_rab.pdf", lang="id")
+
+    for txt in (_normalized(_docx_all_text(docx_no_rab)), _normalized(_pdf_all_text(pdf_no_rab))):
+        assert "QUOTATION" in txt
+        assert "PROCESS FLOW DIAGRAM" in txt
+        assert "WARRANTY & CLIENT RESPONSIBILITY" in txt
+        assert "RAB DETAIL SPESIFIKASI" not in txt
+        assert "Price (Rp)" not in txt
+        assert "Fabrikasi Skid Workshop" not in txt
+
+    # Explicitly enabling include_rab in field_notes_json restores Page 2 RAB
+    proj.field_notes_json = {**(proj.field_notes_json or {}), "include_rab": True}
+    docx_with_rab = generate_proposal_docx(proj, tmp_path / "with_rab.docx", lang="en")
+    pdf_with_rab = generate_proposal_pdf(proj, tmp_path / "with_rab.pdf", lang="en")
+
+    for txt in (_normalized(_docx_all_text(docx_with_rab)), _normalized(_pdf_all_text(pdf_with_rab))):
+        assert "DETAILED SPECIFICATION BoQ" in txt
+        assert "Price (Rp)" in txt
+        assert "Fabrikasi Skid Workshop" in txt
