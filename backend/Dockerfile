@@ -12,10 +12,11 @@ RUN groupadd -r -g 1000 appuser && useradd -r -u 1000 -g appuser -m -d /home/app
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
-    && HOME=/home/appuser python -m camoufox fetch
-COPY . .
-RUN mkdir -p /app/data /app/assets /home/appuser/.cache \
-    && chown -R appuser:appuser /app /home/appuser
+    && HOME=/home/appuser python -m camoufox fetch \
+    && chown -R appuser:appuser /home/appuser
+COPY --chown=appuser:appuser . .
+RUN mkdir -p /app/data /app/assets \
+    && chown appuser:appuser /app /app/data /app/assets
 
 USER appuser
 ENV HOME=/home/appuser
