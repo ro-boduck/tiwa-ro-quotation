@@ -201,10 +201,11 @@ Misalkan:
 - $L_{\text{tot}} = L_{\text{ws}} + L_{\text{fld}}$
 - $m_{\text{mat}}$ = Markup material (default `1.8x`), $m_{\text{lab}}$ = Markup labor (default `2.0x`)
 
-1. **Mode `TIWA_ACTUAL` (Default Aktual TiWA, sesuai rumus sel `C273`/`C274` Excel TiWA):**
-   - $\text{Harga Unit Mesin RO} = (M_{\text{RO}} \times m_{\text{mat}}) + L_{\text{tot}} + L_{\text{ws}}$
+1. **Mode `TIWA_ACTUAL` (Default Aktual TiWA, sesuai `calculator.py:137–143`):**
+   - $\text{Harga Unit Mesin RO} = (M_{\text{RO}} \times m_{\text{mat}}) + L_{\text{ws}}$
    - $\text{Installation Cost RO} = L_{\text{fld}}$ *(ditagihkan terpisah di tabel quotation)*
    - Jika Sistem Distribusi aktif, rumus identik diterapkan ke material & tenaga kerja `section_type = "DISTRIBUTION"`.
+   - Catatan: `markup_labor` ($m_{\text{lab}}$) hanya berlaku pada mode `SDD_STANDARD`.
 2. **Mode `SDD_STANDARD` (Paket Lump-Sum Gabungan):**
    - $\text{Harga Unit RO} = (M_{\text{RO}} \times m_{\text{mat}}) + (L_{\text{tot}} \times m_{\text{lab}})$
    - $\text{Installation Cost RO} = 0$ *(sudah tergabung di harga paket)*.

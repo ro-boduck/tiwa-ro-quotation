@@ -309,9 +309,9 @@ def evaluate_process_rules(
                 "Duplex 2205": "SWRO / TDS >= 10000 ppm or Chloride >= 2000 ppm",
             },
         },
-        "sand_filter": {"type": "noul", "instructions": "Should Silica Sand Filter be activated because Turbidity > 1 NTU?"},
+        "sand_filter": {"type": "noul", "instructions": "Should Silica Sand Filter be activated because Turbidity > 10 NTU or surface water?"},
         "softener_filter": {"type": "noul", "instructions": "Should Cation Resin Water Softener FRP be activated because Hardness >= 150 ppm CaCO3?"},
-        "manganese_filter": {"type": "noul", "instructions": "Should Manganese filter + oxidant be activated because Fe > 0.05 ppm or Mn > 0.05 ppm?"},
+        "manganese_filter": {"type": "noul", "instructions": "Should Manganese filter + oxidant be activated because Fe > 0.1 ppm or Mn > 0.05 ppm?"},
     }
     from app.config import load_settings
     decision_scores = None

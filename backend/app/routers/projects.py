@@ -30,6 +30,7 @@ from app.schemas import (
     ProjectOut,
     ProjectUpdate,
 )
+from app.services.approval import invalidate_approval_if_needed as _invalidate_approval_if_needed
 from app.services.calculator import calculate_project_summary, compute_line_total
 from app.services.consistency_checker import run_consistency_audit
 from app.services.copilot import (
@@ -120,13 +121,6 @@ def _serialize_project(p: Project) -> ProjectOut:
         bom_items=bom_out,
         consistency_report=consistency,
     )
-
-
-def _invalidate_approval_if_needed(project: Project) -> None:
-    if project.status == "APPROVED":
-        project.status = "DRAFT"
-        project.approved_by = None
-        project.approved_at = None
 
 
 def _sync_summary(db: Session, project: Project) -> None:

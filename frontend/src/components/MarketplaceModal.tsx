@@ -53,6 +53,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
+  const [liveMjpegToken, setLiveMjpegToken] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<CrawlSessionStatus | string>("idle");
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [liveTitle, setLiveTitle] = useState<string | null>(null);
@@ -149,6 +150,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     setCrawling(true);
     setError(null);
     setLiveSessionId(null);
+    setLiveMjpegToken(null);
     setLiveStatus("queued");
     setLiveUrl(null);
     setLiveTitle(null);
@@ -159,13 +161,17 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
     setLiveCursor(null);
 
     try {
-      const started = await api.startCamoufoxCrawl({
-        query,
-        bom_item_id: bomItem.id,
-        specs_context: bomItem.specs_note || bomItem.category_name,
-        source_preference: sourceMode === "marketplace" ? "marketplace" : "auto",
-      });
+      const [started, ephemTok] = await Promise.all([
+        api.startCamoufoxCrawl({
+          query,
+          bom_item_id: bomItem.id,
+          specs_context: bomItem.specs_note || bomItem.category_name,
+          source_preference: sourceMode === "marketplace" ? "marketplace" : "auto",
+        }),
+        api.fetchEphemeralToken().catch(() => null),
+      ]);
       setLiveSessionId(started.session_id);
+      setLiveMjpegToken(ephemTok);
       setLiveStatus(started.status);
 
       await api.streamCrawlSession(
@@ -887,7 +893,7 @@ export function MarketplaceModal({ bomItem, onClose, onApplied }: Props) {
                 frames={liveFrames}
                 steps={liveSteps}
                 cursor={liveCursor}
-                mjpegUrl={liveSessionId ? api.crawlMjpegUrl(liveSessionId) : null}
+                mjpegUrl={liveSessionId && liveMjpegToken ? api.crawlMjpegUrl(liveSessionId, liveMjpegToken) : null}
                 onPause={handlePauseLive}
                 onResume={handleResumeLive}
                 onStop={handleStopLive}

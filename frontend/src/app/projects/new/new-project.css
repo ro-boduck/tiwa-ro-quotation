@@ -49,6 +49,50 @@
   color: var(--text-primary);
 }
 
+.tiwa-seg-group.is-vertical {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tiwa-seg-group.is-vertical .tiwa-seg-label {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 9px 12px;
+  min-height: 42px;
+}
+
+.tiwa-seg-radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 1.75px solid var(--border-control);
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tiwa-seg-radio::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tiwa-seg-input:checked + .tiwa-seg-label .tiwa-seg-radio {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+}
+
+.tiwa-seg-input:checked + .tiwa-seg-label .tiwa-seg-radio::after {
+  opacity: 1;
+}
+
 .tiwa-seg-input:focus-visible + .tiwa-seg-label {
   outline: 2px solid var(--brand-secondary);
   outline-offset: 2px;

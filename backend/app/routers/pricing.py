@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit
+from app.auth import get_current_user, log_audit, require_roles
 from app.config import load_settings
 from app.database import SessionLocal, get_db
 from app.models import MasterItem, Project, ProjectBomItem, User
@@ -20,6 +20,7 @@ from app.schemas import (
     MarketplaceSearchRequest,
     MarketplaceSearchResponse,
 )
+from app.services.approval import invalidate_approval_if_needed
 from app.services.calculator import calculate_project_summary
 from app.services.camoufox_agent import run_camoufox_crawl_agent
 from app.services.crawl_sessions import LiveCrawlSession, crawl_session_manager
@@ -307,14 +308,9 @@ def stop_live_crawl_session(
 @router.post("/apply-candidate")
 def apply_price_candidate(
     payload: ApplyPriceCandidateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("ENGINEER", "DIRECTOR", "ADMIN")),
     db: Session = Depends(get_db),
 ) -> dict:
-    if payload.save_to_master_catalog and user.role not in ("ENGINEER", "ADMIN", "DIRECTOR", "DEVELOPER"):
-        raise HTTPException(
-            status_code=403,
-            detail="Hanya role ENGINEER, DIRECTOR, ADMIN, atau DEVELOPER yang boleh menyimpan harga ke Master Catalog.",
-        )
     bom_item = db.query(ProjectBomItem).filter(ProjectBomItem.id == payload.bom_item_id).first()
     if not bom_item:
         raise HTTPException(status_code=404, detail="BoM item not found")
@@ -361,6 +357,7 @@ def apply_price_candidate(
     if project:
         db.flush()
         db.refresh(project)
+        invalidate_approval_if_needed(project)
         project.summary_json = calculate_project_summary(project)
         project.risk_tier = project.summary_json.get("risk_tier", "MEDIUM")
         log_audit(

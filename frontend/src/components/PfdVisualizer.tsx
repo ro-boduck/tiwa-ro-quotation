@@ -1,8 +1,9 @@
 "use client";
 
+import DOMPurify from "dompurify";
 import { useEffect, useState } from "react";
 import { Download, FileCode2, Loader2, RefreshCw } from "lucide-react";
-import { api, exportUrl, getAuthToken } from "@/lib/api";
+import { api, downloadExport, getAuthToken } from "@/lib/api";
 import { Project } from "@/lib/types";
 
 interface Props {
@@ -101,24 +102,22 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
               />
               <span>Muat Ulang</span>
             </button>
-            <a
-              href={exportUrl(project.id, "pfd.drawio")}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => downloadExport(project.id, "pfd.drawio").catch((e) => setError(e instanceof Error ? e.message : "Gagal mengunduh .drawio"))}
               className="tiwa-secondary-btn min-h-[38px]"
             >
               <FileCode2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Unduh .drawio</span>
-            </a>
-            <a
-              href={exportUrl(project.id, "pfd.png")}
-              target="_blank"
-              rel="noreferrer"
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadExport(project.id, "pfd.png").catch((e) => setError(e instanceof Error ? e.message : "Gagal mengunduh PNG"))}
               className="tiwa-primary-btn min-h-[38px]"
             >
               <Download className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Unduh PNG</span>
-            </a>
+            </button>
           </div>
         </div>
 
@@ -162,7 +161,12 @@ export function PfdVisualizer({ project, onProjectUpdated }: Props) {
             </button>
           </div>
         ) : (
-          <div className="min-w-[820px]" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+          <div
+            className="min-w-[820px]"
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(svgMarkup, { USE_PROFILES: { svg: true } }),
+            }}
+          />
         )}
       </section>
     </div>

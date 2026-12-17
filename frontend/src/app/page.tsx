@@ -49,7 +49,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, exportUrl, formatRp } from "@/lib/api";
+import { api, downloadExport, formatRp } from "@/lib/api";
 import { Project } from "@/lib/types";
 
 export default function DashboardPage() {
@@ -344,41 +344,31 @@ export default function DashboardPage() {
                       <TableCell className="py-3.5 pl-2 pr-3 text-left whitespace-nowrap">
                         <div className="inline-flex items-center justify-start gap-1">
                           <Button
-                            asChild
+                            type="button"
                             variant="outline"
                             size="sm"
                             data-kubai-trigger
+                            onClick={() => downloadExport(p.id, "hpp.xlsx").catch((e) => setError(e instanceof Error ? e.message : "Gagal mengunduh HPP"))}
+                            aria-label={`Unduh Excel HPP ${p.client_name}`}
+                            title="Unduh Excel HPP"
                             className="h-9 w-[68px] px-2 gap-1 rounded-[9px] text-[12px] font-medium text-[#15803D]"
                           >
-                            <a
-                              href={exportUrl(p.id, "hpp.xlsx")}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label={`Unduh Excel HPP ${p.client_name}`}
-                              title="Unduh Excel HPP"
-                            >
-                              <KubaiFileSpreadsheet size={20} color="#15803D" trigger="parent" />
-                              <span>HPP</span>
-                            </a>
+                            <KubaiFileSpreadsheet size={20} color="#15803D" trigger="parent" />
+                            <span>HPP</span>
                           </Button>
                           {!s.pdf_export_locked ? (
                             <Button
-                              asChild
+                              type="button"
                               variant="outline"
                               size="sm"
                               data-kubai-trigger
+                              onClick={() => downloadExport(p.id, "proposal.pdf").catch((e) => setError(e instanceof Error ? e.message : "Gagal mengunduh PDF"))}
+                              aria-label={`Unduh Proposal PDF ${p.client_name}`}
+                              title="Unduh Proposal PDF"
                               className="h-9 w-[64px] px-2 gap-1 rounded-[9px] text-[12px] font-medium text-[#3B3E95]"
                             >
-                              <a
-                                href={exportUrl(p.id, "proposal.pdf")}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`Unduh Proposal PDF ${p.client_name}`}
-                                title="Unduh Proposal PDF"
-                              >
-                                <KubaiDownload size={20} color="#3B3E95" trigger="parent" />
-                                <span>PDF</span>
-                              </a>
+                              <KubaiDownload size={20} color="#3B3E95" trigger="parent" />
+                              <span>PDF</span>
                             </Button>
                           ) : (
                             <span className="w-[64px] h-9 shrink-0" aria-hidden="true" />

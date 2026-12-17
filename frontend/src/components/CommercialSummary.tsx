@@ -11,17 +11,12 @@ import {
   Lock,
   ShieldAlert,
 } from "lucide-react";
-import { api, exportUrl, formatRp, getAuthToken } from "@/lib/api";
+import { api, downloadExport, formatRp, getAuthToken } from "@/lib/api";
 import { Project } from "@/lib/types";
 
 interface Props {
   project: Project;
   onProjectUpdated: (p: Project, feedbackText?: string) => void;
-}
-
-function appendQuery(url: string, key: string, value: string): string {
-  const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
 }
 
 export function CommercialSummary({ project, onProjectUpdated }: Props) {
@@ -45,7 +40,7 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
     }
   }, []);
 
-  const canApprove = !userRole || ["DIRECTOR", "ADMIN", "DEVELOPER"].includes(userRole);
+  const canApprove = !userRole || ["DIRECTOR", "ADMIN"].includes(userRole);
 
   const handleModeChange = async (mode: "TIWA_ACTUAL" | "SDD_STANDARD") => {
     setSaving(true);
@@ -329,37 +324,49 @@ export function CommercialSummary({ project, onProjectUpdated }: Props) {
             <span>Ekspor PDF Terkunci (Harga Rp 0)</span>
           </button>
         ) : (
-          <a
-            href={appendQuery(exportUrl(project.id, "proposal.pdf"), "lang", proposalLang)}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null);
+              downloadExport(project.id, "proposal.pdf", { lang: proposalLang }).catch((e) =>
+                setActionError(e instanceof Error ? e.message : "Gagal mengunduh PDF")
+              );
+            }}
             className="tiwa-primary-btn w-full min-h-[44px]"
           >
             <Download className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Unduh Proposal Klien (.pdf)</span>
-          </a>
+          </button>
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          <a
-            href={exportUrl(project.id, "hpp.xlsx")}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null);
+              downloadExport(project.id, "hpp.xlsx").catch((e) =>
+                setActionError(e instanceof Error ? e.message : "Gagal mengunduh Excel")
+              );
+            }}
             className="tiwa-secondary-btn"
           >
             <FileSpreadsheet className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Excel HPP</span>
-          </a>
+          </button>
 
-          <a
-            href={appendQuery(exportUrl(project.id, "proposal.docx"), "lang", proposalLang)}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null);
+              downloadExport(project.id, "proposal.docx", { lang: proposalLang }).catch((e) =>
+                setActionError(e instanceof Error ? e.message : "Gagal mengunduh Word")
+              );
+            }}
             className="tiwa-secondary-btn"
           >
             <FileText className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Word (.docx)</span>
-          </a>
+          </button>
         </div>
 
         {project.status !== "APPROVED" && (

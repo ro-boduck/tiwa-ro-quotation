@@ -31,11 +31,17 @@ def _get_fernet() -> Fernet:
     env_key = os.getenv("TIWA_MASTER_KEY", "").strip()
     if env_key:
         return Fernet(env_key.encode("utf-8"))
+    if os.getenv("TIWA_ENV", "").strip().lower() == "production":
+        raise RuntimeError("TIWA_MASTER_KEY wajib disetel pada mode production.")
     if SECRET_KEY_PATH.exists():
         key = SECRET_KEY_PATH.read_bytes().strip()
     else:
         key = Fernet.generate_key()
         SECRET_KEY_PATH.write_bytes(key)
+        try:
+            os.chmod(SECRET_KEY_PATH, 0o600)
+        except OSError:
+            pass
     return Fernet(key)
 
 
@@ -43,10 +49,16 @@ def get_auth_secret() -> str:
     env_s = os.getenv("TIWA_AUTH_SECRET", "").strip()
     if env_s:
         return env_s
+    if os.getenv("TIWA_ENV", "").strip().lower() == "production":
+        raise RuntimeError("TIWA_AUTH_SECRET wajib disetel pada mode production.")
     if AUTH_SECRET_PATH.exists():
         return AUTH_SECRET_PATH.read_text(encoding="utf-8").strip()
     secret = Fernet.generate_key().decode("utf-8")
     AUTH_SECRET_PATH.write_text(secret, encoding="utf-8")
+    try:
+        os.chmod(AUTH_SECRET_PATH, 0o600)
+    except OSError:
+        pass
     return secret
 
 

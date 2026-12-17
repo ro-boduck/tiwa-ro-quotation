@@ -43,8 +43,21 @@ def create_access_token(user: User) -> str:
         "sub": user.username,
         "role": user.role,
         "full_name": user.full_name,
+        "scope": "api",
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=TOKEN_TTL_HOURS)).timestamp()),
+    }
+    return jwt.encode(payload, get_auth_secret(), algorithm=ALGORITHM)
+
+
+def create_ephemeral_token(user: User, ttl_seconds: int = 60) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user.username,
+        "role": user.role,
+        "scope": "query_media",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=ttl_seconds)).timestamp()),
     }
     return jwt.encode(payload, get_auth_secret(), algorithm=ALGORITHM)
 
@@ -60,6 +73,10 @@ def decode_token(token: str) -> dict[str, Any]:
 
 
 def ensure_default_users(db: Session) -> None:
+    env = os.environ.get("TIWA_ENV", "development").strip().lower()
+    if env == "production":
+        return
+
     dev_password = os.environ.get("TIWA_DEVELOPER_PASSWORD", "tiwa-dev-2026")
     defaults = [
         ("engineer", "Lead Process Engineer TiWA", "ENGINEER", "tiwa2026"),
@@ -92,10 +109,12 @@ def get_current_user(
 ) -> User:
     auth_header = request.headers.get("Authorization", "")
     raw_token = None
+    from_query = False
     if auth_header.lower().startswith("bearer "):
         raw_token = auth_header.split(" ", 1)[1].strip()
     elif token:
         raw_token = token.strip()
+        from_query = True
 
     if not raw_token:
         raise HTTPException(
@@ -104,6 +123,11 @@ def get_current_user(
         )
 
     payload = decode_token(raw_token)
+    if from_query and payload.get("scope") != "query_media":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token API penuh tidak diizinkan pada URL query string.",
+        )
     username = str(payload.get("sub") or "")
     user = db.query(User).filter(User.username == username, User.is_active == True).first()  # noqa: E712
     if not user:
@@ -114,9 +138,12 @@ def get_current_user(
     return user
 
 
-def require_roles(*allowed_roles: str) -> Callable[..., User]:
+def require_roles(*allowed_roles: str, allow_developer: bool = False) -> Callable[..., User]:
     def _dep(user: User = Depends(get_current_user)) -> User:
-        if user.role not in allowed_roles and user.role != "DEVELOPER":
+        effective_roles = set(allowed_roles)
+        if allow_developer:
+            effective_roles.add("DEVELOPER")
+        if user.role not in effective_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Akses ditolak: role '{user.role}' tidak memiliki izin ({', '.join(allowed_roles)}).",

@@ -7,10 +7,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && (apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2) \
     && rm -rf /var/lib/apt/lists/*
 
+RUN groupadd -r -g 1000 appuser && useradd -r -u 1000 -g appuser -m -d /home/appuser appuser
+
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && python -m camoufox fetch
+RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+RUN mkdir -p /app/data /app/assets /home/appuser/.cache \
+    && chown -R appuser:appuser /app /home/appuser
+
+USER appuser
+ENV HOME=/home/appuser
+RUN python -m camoufox fetch
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

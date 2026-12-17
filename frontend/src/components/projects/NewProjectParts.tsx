@@ -475,6 +475,7 @@ export function SegmentedRadioGroup<T extends string>({
   options,
   onChange,
   columnsClass = "grid-cols-2",
+  orientation = "horizontal",
 }: {
   name: string;
   legend: string;
@@ -482,13 +483,15 @@ export function SegmentedRadioGroup<T extends string>({
   options: Array<{ value: T; label: string }>;
   onChange: (val: T) => void;
   columnsClass?: string;
+  orientation?: "horizontal" | "vertical";
 }) {
+  const isVertical = orientation === "vertical";
   return (
     <fieldset className="min-w-0">
       <legend className="block text-[13px] font-medium text-[#475569] mb-1.5">
         {legend}
       </legend>
-      <div className={`tiwa-seg-group ${columnsClass}`}>
+      <div className={`tiwa-seg-group ${isVertical ? "is-vertical" : columnsClass}`}>
         {options.map((opt) => {
           const id = `${name}-${opt.value}`;
           return (
@@ -503,7 +506,8 @@ export function SegmentedRadioGroup<T extends string>({
                 className="tiwa-seg-input sr-only"
               />
               <label htmlFor={id} className="tiwa-seg-label">
-                <span className="truncate">{opt.label}</span>
+                {isVertical && <span className="tiwa-seg-radio" aria-hidden="true" />}
+                <span className={isVertical ? "leading-snug" : "truncate"}>{opt.label}</span>
               </label>
             </div>
           );

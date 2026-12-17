@@ -740,7 +740,7 @@ async def run_camoufox_crawl_agent(
             screenshot_lock = asyncio.Lock()
 
             async def _frame_ticker() -> None:
-                target_interval = 1.0 / 24.0
+                target_interval = 1.0 / 6.0
                 last_raw_bytes: bytes | None = None
                 last_sse_emit = 0.0
                 while True:

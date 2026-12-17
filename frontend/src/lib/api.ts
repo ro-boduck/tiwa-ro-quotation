@@ -46,6 +46,44 @@ export function exportUrl(projectId: number, pathSuffix: string): string {
   return token ? `${base}?token=${encodeURIComponent(token)}` : base;
 }
 
+export async function downloadExport(
+  projectId: number,
+  pathSuffix: string,
+  query?: Record<string, string>
+): Promise<void> {
+  const qs = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : "";
+  const url = `/api/projects/${projectId}/export/${pathSuffix}${qs}`;
+  const token = getAuthToken();
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("tiwa-auth-required"));
+    }
+    let msg = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      msg = j.detail || msg;
+    } catch {
+      // ignore non-json body
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  const disp = res.headers.get("content-disposition") || "";
+  const match = /filename="?([^";]+)"?/i.exec(disp);
+  a.download = match?.[1] || pathSuffix;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+}
+
 async function req<T>(url: string, options?: RequestInit): Promise<T> {
   const token = getAuthToken();
   const res = await fetch(url, {
@@ -263,10 +301,15 @@ export const api = {
     req<{ status: string }>(`/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/stop`, {
       method: "POST",
     }),
-  crawlMjpegUrl: (sessionId: string): string => {
-    const token = getAuthToken();
+  fetchEphemeralToken: async (): Promise<string> => {
+    const data = await req<{ token: string; expires_in: number }>("/api/auth/ephemeral-token", {
+      method: "POST",
+    });
+    return data.token;
+  },
+  crawlMjpegUrl: (sessionId: string, ephemeralToken: string): string => {
     const base = `/api/pricing/crawl/sessions/${encodeURIComponent(sessionId)}/mjpeg`;
-    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+    return `${base}?token=${encodeURIComponent(ephemeralToken)}`;
   },
   streamCrawlSession: async (
     sessionId: string,

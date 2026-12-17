@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import (
     create_access_token,
+    create_ephemeral_token,
     get_current_user,
     hash_password,
     log_audit,
@@ -36,6 +37,11 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)) -> User:
     return user
+
+
+@router.post("/ephemeral-token")
+def issue_ephemeral_token(user: User = Depends(get_current_user)) -> dict[str, str | int]:
+    return {"token": create_ephemeral_token(user, ttl_seconds=60), "expires_in": 60}
 
 
 @router.get("/users", response_model=list[UserOut])

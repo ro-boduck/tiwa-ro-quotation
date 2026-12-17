@@ -6,6 +6,10 @@ services:
     shm_size: "512mb"
     mem_limit: "1500m"
     environment:
+      TIWA_ENV: production
+      TIWA_CORS_ORIGINS: ${TIWA_CORS_ORIGINS:?Set TIWA_CORS_ORIGINS in .env}
+      TIWA_AUTH_SECRET: ${TIWA_AUTH_SECRET:?Set TIWA_AUTH_SECRET in .env}
+      TIWA_MASTER_KEY: ${TIWA_MASTER_KEY:?Set TIWA_MASTER_KEY in .env}
       TIWA_DATABASE_URL: sqlite:////app/data/tiwa_ro.db
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

@@ -1968,7 +1968,7 @@ export default function NewProjectPage() {
                 legend="Sumber air baku"
                 value={sourceWaterType}
                 onChange={setSourceWaterType}
-                columnsClass="grid-cols-2 sm:grid-cols-4"
+                orientation="vertical"
                 options={[
                   { value: "BOREHOLE", label: "Sumur Bor" },
                   { value: "PDAM", label: "PDAM" },
@@ -1982,7 +1982,7 @@ export default function NewProjectPage() {
                 legend="Sumber listrik"
                 value={powerSupply}
                 onChange={setPowerSupply}
-                columnsClass="grid-cols-1 sm:grid-cols-3"
+                orientation="vertical"
                 options={[
                   { value: "3ph_380v_1ph_220v", label: "3-Phase + 1-Phase" },
                   { value: "3ph_380v", label: "3-Phase 380V" },
